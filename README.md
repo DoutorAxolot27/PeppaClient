@@ -1,5 +1,136 @@
 # Peppa Client
 
+**[English](#english) · [Português](#português)**
+
+---
+
+## English
+
+A Minecraft: Java Edition launcher built with JavaFX + Gradle. The interface is currently in Portuguese; button names below are shown as they appear in the app, with a translation.
+
+- **Peppa Mode** (pink/red): PvP and servers.
+- **George Mode** (blue): mods and modpacks.
+
+Both modes share the same `config.json`, accounts and installations. Each mode remembers the last profile used in it.
+
+### Features
+
+- Installs vanilla Minecraft plus **Forge** (including the old 1.8.9 installer), **NeoForge**, **Fabric** and **Quilt**.
+- Picks the right **Java per profile** (Java 8 for 1.8.9, Java 17 for 1.20.1, and so on) and writes **one log per launch attempt**.
+- **Resumable downloads** with SHA-1 verification.
+- **Microsoft account login** (device code flow) and offline accounts.
+- **Modpack import**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC and plain zips.
+- **Create your own modpack**: search Modrinth inside the launcher, required dependencies are added automatically, add your own `.jar` files, and export as `.mrpack`.
+- **Windows executable** with Java bundled.
+
+### Running
+
+You need JDK 17 to build and run the launcher.
+
+```powershell
+.\gradlew.bat run
+```
+
+To build the folder with the `.bat` launcher:
+
+```powershell
+.\gradlew.bat installDist
+.\build\install\PeppaClient\bin\PeppaClient.bat
+```
+
+### Windows executable
+
+```powershell
+.\gradlew.bat zipWindows
+```
+
+Produces `dist\windows\PeppaClient\PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher) and `dist\windows\PeppaClient-0.1.0-windows.zip` for sharing. Playing 1.8.9 still requires Java 8 installed.
+
+### Microsoft login (original accounts)
+
+1. In portal.azure.com → **App registrations** → **New registration**, choose *Personal Microsoft accounts only*.
+2. Under **Authentication**, enable **Allow public client flows**.
+3. Copy the **Application (client) ID** into **Ajustes** (Settings) → **ID do app Microsoft**, or run `--set msaClientId ID`.
+4. Request Minecraft API access for the app from Mojang: https://aka.ms/mce-reviewappid. Until it is approved, login stops at the Minecraft step with a 403 error, and the launcher says so.
+
+Then click **Entrar com Microsoft** (Sign in with Microsoft), open the link and type the code. Tokens are stored in `config.json` and refreshed automatically before each game. The token is never written to logs.
+
+### Modpacks (George Mode → Modpacks tab)
+
+Click **Importar modpack** (Import modpack) or drag the file onto the tab. Each modpack becomes a profile with its own folder.
+
+| Format | Detected by | What happens |
+| --- | --- | --- |
+| Modrinth (`.mrpack`) | `modrinth.index.json` | downloads every mod and checks its SHA-1; copies `overrides/` and `client-overrides/` |
+| CurseForge (`.zip`) | `manifest.json` | downloads the mods using your API key (Settings). Without a key, or for mods whose authors block third-party downloads, writes a list to `DOWNLOADS-MANUAIS.txt` |
+| Prism / MultiMC (`.zip`) | `instance.cfg` + `mmc-pack.json` | copies the `.minecraft` folder and reads the version and loader |
+| Plain zip | none of the above | asks which profile defines the version; a zip of only `.jar` files goes into `mods/` |
+
+#### Create your own modpack
+
+In the Modpacks tab, click **Criar meu modpack** (Create my modpack) and pick a name, Minecraft version and loader. The recommended loader version is filled in for you. In the editor:
+
+- **Modrinth search** with icons, descriptions and download counts. With an empty search, it shows the most downloaded mods for that version and loader.
+- **Adicionar** (Add) downloads the newest compatible version (preferring releases) plus its **required dependencies**.
+- **Adicionar .jar próprio** (Add your own .jar), or drag `.jar` files onto the list on the right.
+- **Exportar .mrpack** (Export) creates a file that opens in Peppa Client, the Modrinth App, Prism and other launchers. Your own `.jar` files are included in it, and the `config/` folder too if you tick the option.
+
+The pack list is stored in `instances/<pack>/peppa-pack.json`.
+
+#### New profile
+
+The **Novo perfil** (New profile) button in the Jogar (Play) tab creates a profile for any Minecraft version with Forge, NeoForge, Fabric, Quilt or Vanilla.
+
+### Command line (testing)
+
+```powershell
+.\build\install\PeppaClient\bin\PeppaClient.bat --javas
+.\build\install\PeppaClient\bin\PeppaClient.bat --install mods-1201
+.\build\install\PeppaClient\bin\PeppaClient.bat --launch mods-1201 --account Peppa --until "Sound engine started"
+.\build\install\PeppaClient\bin\PeppaClient.bat --home "C:\Folder With Spaces" --launch pvp-189
+.\build\install\PeppaClient\bin\PeppaClient.bat --import "C:\Downloads\pack.mrpack"
+.\build\install\PeppaClient\bin\PeppaClient.bat --login-microsoft
+.\build\install\PeppaClient\bin\PeppaClient.bat --create-pack "My Pack" --mc 1.20.1 --loader fabric
+.\build\install\PeppaClient\bin\PeppaClient.bat --add-mod my-pack sodium
+.\build\install\PeppaClient\bin\PeppaClient.bat --export my-pack "C:\Users\you\Desktop\My Pack.mrpack"
+```
+
+`--until TEXT` closes the game as soon as TEXT appears in the log (exit code 0) and fails if it doesn't appear within `--timeout` seconds. Exit code 3 means Forge/Fabric reported a mod loading error (for example, a missing dependency).
+
+### Where data lives
+
+`%APPDATA%\.peppaclient` (or the folder set by `PEPPA_HOME` or `--home`):
+
+| Path | Contents |
+| --- | --- |
+| `config.json` | accounts, profiles, chosen Java and memory, current mode |
+| `versions/`, `libraries/`, `assets/` | shared installations |
+| `instances/<profile>/` | each profile's game folder (mods, worlds, options) |
+| `logs/launch-<date>-<profile>.log` | one log per attempt: Java used, full command and game output |
+| `logs/forge-install-*.log` | Forge installer output (modern installers) |
+
+### Default profiles
+
+| Id | Version | Java |
+| --- | --- | --- |
+| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 | 8 (automatic) |
+| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 (automatic) |
+
+The automatic Java comes from the version JSON's `javaVersion` field. The launcher looks in `JAVA_HOME`, `Program Files\Java`, Adoptium, Zulu, Microsoft, Corretto and similar folders, and prefers 64-bit. A profile can pin a specific `java.exe`, and that choice is saved.
+
+### Forge and the installClient error
+
+- **Forge 47.2.0 (1.20.1):** runs the official installer headless (`--installClient <folder>`). The installer requires a `launcher_profiles.json` in that folder, which the launcher creates first.
+- **Forge 11.15.1.2318 (1.8.9):** the old installer **has no** `--installClient` and would open its GUI. So the launcher reads `install_profile.json`, extracts the Forge JAR and writes the version JSON directly, without running the installer.
+
+### Downloads
+
+Each file is downloaded as `.part`, resumes where it stopped if the connection drops (HTTP Range), and is only accepted after its SHA-1 matches. If you close the launcher midway, the next run downloads only what is missing.
+
+---
+
+## Português
+
 Launcher de Minecraft Java em JavaFX + Gradle.
 
 - **Peppa Mode** (rosa/vermelho): PvP e servidores.
@@ -7,7 +138,17 @@ Launcher de Minecraft Java em JavaFX + Gradle.
 
 Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalações. Cada modo lembra o último perfil usado nele.
 
-## Rodar
+### Recursos
+
+- Instala o Minecraft vanilla e também **Forge** (inclusive o instalador antigo da 1.8.9), **NeoForge**, **Fabric** e **Quilt**.
+- Escolhe o **Java certo por perfil** (Java 8 para a 1.8.9, Java 17 para a 1.20.1 e assim por diante) e grava **um log por tentativa** de abrir o jogo.
+- **Downloads com retomada** e conferência de SHA-1.
+- **Login com conta Microsoft** (código no navegador) e contas offline.
+- **Importação de modpacks**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC e zip simples.
+- **Criação de modpack próprio**: busca no Modrinth dentro do launcher, dependências obrigatórias entram sozinhas, dá para adicionar seus `.jar` e exportar como `.mrpack`.
+- **Executável para Windows** com o Java embutido.
+
+### Rodar
 
 Precisa de um JDK 17 para compilar e rodar o launcher.
 
@@ -22,7 +163,7 @@ Para gerar a pasta com o executável `.bat`:
 .\build\install\PeppaClient\bin\PeppaClient.bat
 ```
 
-## Executável Windows
+### Executável Windows
 
 ```powershell
 .\gradlew.bat zipWindows
@@ -30,7 +171,7 @@ Para gerar a pasta com o executável `.bat`:
 
 Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não precisa de Java instalado para abrir o launcher), e `dist\windows\PeppaClient-0.1.0-windows.zip` para compartilhar. Para jogar a 1.8.9 ainda é preciso um Java 8 instalado.
 
-## Login Microsoft (contas originais)
+### Login Microsoft (contas originais)
 
 1. Em portal.azure.com → **App registrations** → **New registration**: escolha *Personal Microsoft accounts only*.
 2. Em **Authentication**, ligue **Allow public client flows**.
@@ -39,7 +180,7 @@ Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não pr
 
 Depois clique em **Entrar com Microsoft**, abra o link, digite o código e pronto. Os tokens ficam no `config.json` e são renovados sozinhos antes de cada partida. O token nunca é gravado nos logs.
 
-## Modpacks (George Mode → aba Modpacks)
+### Modpacks (George Mode → aba Modpacks)
 
 Clique em **Importar modpack** ou arraste o arquivo para a aba. Cada modpack vira um perfil com a própria pasta.
 
@@ -50,9 +191,7 @@ Clique em **Importar modpack** ou arraste o arquivo para a aba. Cada modpack vir
 | Prism / MultiMC (`.zip`) | `instance.cfg` + `mmc-pack.json` | copia a pasta `.minecraft` e lê versão e loader |
 | Zip simples | nenhum dos acima | pergunta qual perfil define a versão; zip só com `.jar` vai para `mods/` |
 
-Loaders suportados: Forge, NeoForge, Fabric e Quilt.
-
-### Criar meu modpack
+#### Criar meu modpack
 
 Na aba Modpacks, clique em **Criar meu modpack**: escolha o nome, a versão do Minecraft e o loader. A versão recomendada do loader é preenchida sozinha. No editor:
 
@@ -63,11 +202,11 @@ Na aba Modpacks, clique em **Criar meu modpack**: escolha o nome, a versão do M
 
 A lista do pack fica em `instances/<pack>/peppa-pack.json`.
 
-### Novo perfil
+#### Novo perfil
 
 O botão **Novo perfil**, na aba Jogar, cria um perfil de qualquer versão do Minecraft com Forge, NeoForge, Fabric, Quilt ou Vanilla.
 
-## Modo linha de comando (testes)
+### Modo linha de comando (testes)
 
 ```powershell
 .\build\install\PeppaClient\bin\PeppaClient.bat --javas
@@ -81,11 +220,9 @@ O botão **Novo perfil**, na aba Jogar, cria um perfil de qualquer versão do Mi
 .\build\install\PeppaClient\bin\PeppaClient.bat --export meu-pack "C:\Users\voce\Desktop\Meu Pack.mrpack"
 ```
 
-No `--launch` com `--until`, o código de saída é 3 quando o Forge/Fabric reporta erro ao carregar os mods (por exemplo, uma dependência faltando).
+`--until TEXTO` fecha o jogo assim que TEXTO aparece no log (sai com código 0) e falha se não aparecer antes de `--timeout` segundos. O código de saída 3 indica que o Forge/Fabric reportou erro ao carregar os mods (por exemplo, uma dependência faltando).
 
-`--until TEXTO` fecha o jogo assim que TEXTO aparece no log (sai com código 0) e falha se não aparecer antes de `--timeout` segundos.
-
-## Onde ficam os dados
+### Onde ficam os dados
 
 `%APPDATA%\.peppaclient` (ou a pasta definida em `PEPPA_HOME` ou `--home`):
 
@@ -97,7 +234,7 @@ No `--launch` com `--until`, o código de saída é 3 quando o Forge/Fabric repo
 | `logs/launch-<data>-<perfil>.log` | um log por tentativa: Java usado, comando completo e saída do jogo |
 | `logs/forge-install-*.log` | saída do instalador do Forge (modo novo) |
 
-## Perfis padrão
+### Perfis padrão
 
 | Id | Versão | Java |
 | --- | --- | --- |
@@ -106,11 +243,11 @@ No `--launch` com `--until`, o código de saída é 3 quando o Forge/Fabric repo
 
 O Java automático vem do campo `javaVersion` do JSON da versão. Ele procura em `JAVA_HOME`, `Program Files\Java`, Adoptium, Zulu, Microsoft, Corretto e afins, e prefere o de 64 bits. No perfil dá para fixar outro `java.exe`, e essa escolha fica salva.
 
-## Forge e o erro do installClient
+### Forge e o erro do installClient
 
 - **Forge 47.2.0 (1.20.1):** roda o instalador oficial em modo headless (`--installClient <pasta>`). O instalador exige um `launcher_profiles.json` na pasta, que o launcher cria antes de rodar.
 - **Forge 11.15.1.2318 (1.8.9):** o instalador antigo **não tem** `--installClient` e abriria a janela gráfica. Por isso o launcher lê o `install_profile.json`, extrai o JAR do Forge e grava o JSON da versão direto, sem rodar o instalador.
 
-## Downloads
+### Downloads
 
 Cada arquivo é baixado como `.part`, continua de onde parou se a conexão cair (cabeçalho Range) e só é aceito depois de conferir o SHA-1. Se você fechar no meio, ao abrir de novo ele baixa só o que falta.
