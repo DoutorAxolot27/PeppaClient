@@ -1,0 +1,78 @@
+plugins {
+    id 'application'
+    id 'org.openjfx.javafxplugin' version '0.1.0'
+}
+
+group = 'peppa'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.google.code.gson:gson:2.11.0'
+    // Ícones .webp do Modrinth (o JavaFX não lê WebP sozinho)
+    implementation 'com.twelvemonkeys.imageio:imageio-webp:3.12.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+javafx {
+    version = '17.0.13'
+    modules = ['javafx.controls']
+}
+
+application {
+    mainClass = 'peppa.Main'
+    applicationName = 'PeppaClient'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// ---------------------------------------------------------------------------
+// Executável Windows: dist/windows/PeppaClient/PeppaClient.exe (com Java embutido)
+// e um zip pronto para compartilhar em dist/windows/PeppaClient-<versão>-windows.zip
+// ---------------------------------------------------------------------------
+def distWindows = layout.projectDirectory.dir('dist/windows')
+
+tasks.register('packageWindows', Exec) {
+    group = 'distribution'
+    description = 'Gera o executável Windows (app-image do jpackage) em dist/windows'
+    dependsOn 'installDist'
+    def jdk = System.getenv('JAVA_HOME') ?: System.getProperty('java.home')
+    def jpackage = file("${jdk}/bin/jpackage.exe").exists() ? "${jdk}/bin/jpackage.exe" : 'jpackage'
+    def libDir = layout.buildDirectory.dir('install/PeppaClient/lib').get().asFile
+    doFirst {
+        delete distWindows.dir('PeppaClient')
+        distWindows.asFile.mkdirs()
+    }
+    commandLine jpackage,
+            '--type', 'app-image',
+            '--name', 'PeppaClient',
+            '--app-version', project.version,
+            '--vendor', 'APSO Studio',
+            '--description', 'Peppa Client - launcher de Minecraft',
+            '--icon', file('src/main/packaging/peppa.ico').absolutePath,
+            '--input', libDir.absolutePath,
+            '--main-jar', "PeppaClient-${project.version}.jar",
+            '--main-class', 'peppa.Main',
+            '--java-options', '-Dfile.encoding=UTF-8',
+            '--dest', distWindows.asFile.absolutePath
+}
+
+tasks.register('zipWindows', Zip) {
+    group = 'distribution'
+    description = 'Compacta o executável Windows para compartilhar'
+    dependsOn 'packageWindows'
+    from(distWindows.dir('PeppaClient')) { into 'PeppaClient' }
+    archiveFileName = "PeppaClient-${project.version}-windows.zip"
+    destinationDirectory = distWindows
+}

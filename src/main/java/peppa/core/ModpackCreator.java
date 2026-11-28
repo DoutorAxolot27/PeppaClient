@@ -1,0 +1,278 @@
+package peppa.core;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Modpack próprio: escolhe versão e loader, adiciona mods do Modrinth (com as dependências obrigatórias)
+ * ou .jar do computador, e exporta tudo como .mrpack.
+ *
+ * <p>A lista do pack fica em {@code <pasta do jogo>/peppa-pack.json}.</p>
+ */
+public final class ModpackCreator {
+    public static final String SOURCE = "custom";
+    public static final String FILE = "peppa-pack.json";
+
+    /** Um mod do pack. local = .jar adicionado do computador (vai dentro do .mrpack como override). */
+    public static final class Entry {
+        public String projectId;
+        public String versionId;
+        public String title;
+        public String versionNumber;
+        public String fileName;
+        public String url;
+        public String sha1;
+        public String sha512;
+        public long size;
+        public String iconUrl;
+        public boolean dependency;
+        public boolean local;
+
+        @Override
+        public String toString() {
+            return title;
+        }
+    }
+
+    public static final class Pack {
+        public List<Entry> mods = new ArrayList<>();
+    }
+
+    private final Dirs dirs;
+    private final Downloader downloader;
+    private final ModrinthClient modrinth;
+
+    public ModpackCreator(Dirs dirs, Downloader downloader, ModrinthClient modrinth) {
+        this.dirs = dirs;
+        this.downloader = downloader;
+        this.modrinth = modrinth;
+    }
+
+    public ModrinthClient modrinth() {
+        return modrinth;
+    }
+
+    public Profile create(Config cfg, String name, String mc, String loader, String loaderVersion) throws IOException {
+        Profile p = new Profile();
+        p.name = name == null || name.isBlank() ? "Meu modpack" : name.trim();
+        p.id = cfg.uniqueProfileId(p.name);
+        p.mcVersion = mc;
+        p.loader = loader;
+        p.loaderVersion = loaderVersion;
+        p.mode = "george";
+        p.source = SOURCE;
+        p.packVersion = "1.0.0";
+        p.maxMemoryMb = 4096;
+        Files.createDirectories(p.gameDir(dirs).resolve("mods"));
+        save(p, new Pack());
+        cfg.profiles.add(p);
+        cfg.lastProfileByMode.put("george", p.id);
+        cfg.save(dirs);
+        return p;
+    }
+
+    public Pack load(Profile p) throws IOException {
+        Path f = p.gameDir(dirs).resolve(FILE);
+        if (!Files.exists(f)) return new Pack();
+        Pack pack = Json.GSON.fromJson(Files.readString(f), Pack.class);
+        if (pack == null || pack.mods == null) return new Pack();
+        // Se o usuário apagou o .jar na mão, some da lista também.
+        pack.mods.removeIf(e -> !Files.exists(modPath(p, e)));
+        return pack;
+    }
+
+    public void save(Profile p, Pack pack) throws IOException {
+        Json.write(p.gameDir(dirs).resolve(FILE), pack);
+    }
+
+    private Path modPath(Profile p, Entry e) {
+        return p.gameDir(dirs).resolve("mods").resolve(e.fileName);
+    }
+
+    /**
+     * Adiciona um mod do Modrinth e, em seguida, as dependências obrigatórias.
+     * @return entradas novas (o mod pedido primeiro)
+     */
+    public List<Entry> addMod(Profile p, String projectId, Progress pr) throws IOException {
+        Pack pack = load(p);
+        Set<String> have = new HashSet<>();
+        for (Entry e : pack.mods) if (e.projectId != null) have.add(e.projectId);
+        if (have.contains(projectId)) return List.of();
+
+        record Want(String projectId, String versionId, boolean dependency) {}
+        Deque<Want> queue = new ArrayDeque<>();
+        queue.add(new Want(projectId, null, false));
+        List<Entry> added = new ArrayList<>();
+        while (!queue.isEmpty()) {
+            Want w = queue.poll();
+            ModrinthClient.Version v;
+            if (w.versionId() != null) {
+                v = modrinth.version(w.versionId());
+            } else {
+                var found = modrinth.latest(w.projectId(), p.mcVersion, p.loader);
+                if (found.isEmpty()) {
+                    if (!w.dependency()) {
+                        throw new IOException("Esse mod não tem versão para " + p.mcVersion + " com " + p.loaderName());
+                    }
+                    pr.log("[aviso] dependência " + w.projectId() + " sem versão para " + p.describe());
+                    continue;
+                }
+                v = found.get();
+            }
+            if (have.contains(v.projectId())) continue;
+            have.add(v.projectId());
+
+            ModrinthClient.Project proj = modrinth.project(v.projectId());
+            pr.update("Baixando " + proj.title(), -1);
+            Entry e = new Entry();
+            e.projectId = v.projectId();
+            e.versionId = v.id();
+            e.title = proj.title();
+            e.iconUrl = proj.iconUrl();
+            e.versionNumber = v.versionNumber();
+            e.fileName = v.fileName();
+            e.url = v.url();
+            e.sha1 = v.sha1();
+            e.sha512 = v.sha512();
+            e.size = v.size();
+            e.dependency = w.dependency();
+            downloader.download(new Downloader.Task(e.url, modPath(p, e), e.sha1, e.size));
+            pack.mods.add(e);
+            added.add(e);
+            pr.log("Adicionado: " + e.title + " " + e.versionNumber + (e.dependency ? " (dependência)" : ""));
+
+            for (ModrinthClient.Dependency d : v.dependencies()) {
+                if ("incompatible".equals(d.type()) && d.projectId() != null && have.contains(d.projectId())) {
+                    pr.log("[aviso] " + e.title + " é incompatível com um mod que já está no pack (" + d.projectId() + ")");
+                }
+                if (!"required".equals(d.type())) continue;
+                String pid = d.projectId();
+                if (pid == null && d.versionId() != null) pid = modrinth.version(d.versionId()).projectId();
+                if (pid != null && !have.contains(pid)) queue.add(new Want(pid, d.versionId(), true));
+            }
+        }
+        save(p, pack);
+        return added;
+    }
+
+    public void remove(Profile p, Entry e) throws IOException {
+        Pack pack = load(p);
+        pack.mods.removeIf(x -> x.fileName.equals(e.fileName));
+        Files.deleteIfExists(modPath(p, e));
+        save(p, pack);
+    }
+
+    public Entry addLocalJar(Profile p, Path jar) throws IOException {
+        Pack pack = load(p);
+        Entry e = new Entry();
+        e.local = true;
+        e.fileName = jar.getFileName().toString();
+        e.title = e.fileName.replaceAll("\\.jar$", "");
+        e.size = Files.size(jar);
+        Path target = modPath(p, e);
+        Files.createDirectories(target.getParent());
+        Files.copy(jar, target, StandardCopyOption.REPLACE_EXISTING);
+        pack.mods.removeIf(x -> x.fileName.equals(e.fileName));
+        pack.mods.add(e);
+        save(p, pack);
+        return e;
+    }
+
+    /** Gera um .mrpack que abre no Peppa Client, no Modrinth App, no Prism e em outros launchers. */
+    public void export(Profile p, Path out, boolean includeConfig) throws IOException {
+        Pack pack = load(p);
+        Path game = p.gameDir(dirs);
+        JsonObject idx = new JsonObject();
+        idx.addProperty("formatVersion", 1);
+        idx.addProperty("game", "minecraft");
+        idx.addProperty("versionId", p.packVersion == null ? "1.0.0" : p.packVersion);
+        idx.addProperty("name", p.name);
+        idx.addProperty("summary", "Feito no Peppa Client");
+        JsonArray files = new JsonArray();
+        List<Entry> locals = new ArrayList<>();
+        for (Entry e : pack.mods) {
+            if (e.local || e.url == null) {
+                locals.add(e);
+                continue;
+            }
+            Path f = modPath(p, e);
+            JsonObject o = new JsonObject();
+            o.addProperty("path", "mods/" + e.fileName);
+            JsonObject h = new JsonObject();
+            h.addProperty("sha1", hash(f, "SHA-1"));
+            h.addProperty("sha512", hash(f, "SHA-512"));
+            o.add("hashes", h);
+            JsonArray dl = new JsonArray();
+            dl.add(e.url);
+            o.add("downloads", dl);
+            o.addProperty("fileSize", Files.size(f));
+            files.add(o);
+        }
+        idx.add("files", files);
+        JsonObject deps = new JsonObject();
+        deps.addProperty("minecraft", p.mcVersion);
+        if (p.hasLoader()) {
+            String key = switch (p.loader.toLowerCase()) {
+                case "fabric" -> "fabric-loader";
+                case "quilt" -> "quilt-loader";
+                default -> p.loader.toLowerCase();
+            };
+            deps.addProperty(key, p.loaderVersion);
+        }
+        idx.add("dependencies", deps);
+
+        Files.createDirectories(out.toAbsolutePath().getParent());
+        Path tmp = out.resolveSibling(out.getFileName() + ".tmp");
+        try (OutputStream os = Files.newOutputStream(tmp); ZipOutputStream zip = new ZipOutputStream(os)) {
+            zip.putNextEntry(new ZipEntry("modrinth.index.json"));
+            zip.write(Json.GSON.toJson(idx).getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            for (Entry e : locals) addFile(zip, "overrides/mods/" + e.fileName, modPath(p, e));
+            if (includeConfig && Files.isDirectory(game.resolve("config"))) {
+                try (Stream<Path> s = Files.walk(game.resolve("config"))) {
+                    for (Path f : s.filter(Files::isRegularFile).toList()) {
+                        addFile(zip, "overrides/" + game.relativize(f).toString().replace('\\', '/'), f);
+                    }
+                }
+            }
+        }
+        Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static void addFile(ZipOutputStream zip, String name, Path f) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        Files.copy(f, zip);
+        zip.closeEntry();
+    }
+
+    private static String hash(Path f, String algo) throws IOException {
+        try (InputStream in = Files.newInputStream(f)) {
+            MessageDigest md = MessageDigest.getInstance(algo);
+            byte[] buf = new byte[65536];
+            int r;
+            while ((r = in.read(buf)) > 0) md.update(buf, 0, r);
+            return HexFormat.of().formatHex(md.digest());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

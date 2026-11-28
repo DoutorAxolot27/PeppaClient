@@ -1,0 +1,15 @@
+/* Estilos comuns aos dois modos. As cores (-accent, -accent-dark, -soft) vêm de peppa.css ou george.css. */
+.section-title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: -accent-dark; }
+.format { -fx-font-weight: bold; -fx-graphic-text-gap: 6; }
+.pack-name { -fx-font-size: 14px; -fx-font-weight: bold; }
+.play-small { -fx-background-color: -accent; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 8; -fx-padding: 7 14; }
+.play-small:hover { -fx-background-color: -accent-dark; }
+.play-small:disabled { -fx-opacity: 0.6; }
+.msa { -fx-background-color: #2b2b2b; -fx-text-fill: white; -fx-font-weight: bold; -fx-background-radius: 6; -fx-padding: 6 12; }
+.msa:hover { -fx-background-color: #111111; }
+.device-code { -fx-font-family: "Consolas", monospace; -fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: -accent-dark; }
+.tab-pane > .tab-header-area { -fx-padding: 8 18 0 18; }
+.tab-pane > .tab-header-area > .headers-region > .tab { -fx-background-radius: 8 8 0 0; -fx-padding: 4 14; }
+.tab-pane > .tab-header-area > .headers-region > .tab:selected { -fx-background-color: -soft; }
+.tab-pane > .tab-header-area > .tab-header-background { -fx-background-color: transparent; }
+.list-cell:filled:selected { -fx-background-color: -soft; -fx-text-fill: black; }
