@@ -209,9 +209,20 @@ public final class PeppaApp extends Application {
         updatePill.getStyleClass().add("update-pill");
         updatePill.setVisible(false);
         updatePill.setManaged(false);
-        HBox right = new HBox(12, updatePill, modeSwitch);
+        // conta em uso, sempre visível no topo (clicar troca de conta)
+        chipHead.setFitWidth(22);
+        chipHead.setFitHeight(22);
+        chipName.getStyleClass().add("chip-name");
+        chipType.getStyleClass().add("chip-type");
+        HBox chipBox = new HBox(8, chipHead, new VBox(-2, chipName, chipType));
+        chipBox.setAlignment(Pos.CENTER_LEFT);
+        accountChip.setGraphic(chipBox);
+        accountChip.getStyleClass().add("account-chip");
+        accountChip.setOnAction(e -> accountMenu().show(accountChip, javafx.geometry.Side.BOTTOM, 0, 6));
+        accountChip.setTooltip(new Tooltip(t("home.switchAccount")));
+        HBox right = new HBox(12, updatePill, accountChip, modeSwitch);
         right.setAlignment(Pos.CENTER_RIGHT);
-        right.setMinWidth(260);
+        right.setMinWidth(Region.USE_PREF_SIZE);
 
         BorderPane h = new BorderPane(navRow, null, right, null, brand);
         h.getStyleClass().add("header");
@@ -327,6 +338,54 @@ public final class PeppaApp extends Application {
 
     void refreshAll() {
         for (Page p : pages.values()) p.refresh();
+        updateAccountChip();
+    }
+
+    private final Button accountChip = new Button();
+    private final ImageView chipHead = new ImageView();
+    private final Label chipName = new Label();
+    private final Label chipType = new Label();
+    private String chipKey = "";
+
+    /** Atualiza o rosto, o nome e o tipo da conta no topo. */
+    private void updateAccountChip() {
+        Account a = currentAccount();
+        chipName.setText(a == null ? t("home.createAccount") : a.username);
+        chipType.setText(a == null ? "" : a.isMicrosoft() ? t("account.original") : t("account.offline"));
+        String key = a == null ? "" : a.uuid + "|" + a.skinPath;
+        if (key.equals(chipKey)) return;
+        chipKey = key;
+        chipHead.setImage(SkinRenderer.head(SkinRenderer.placeholder(george()), 4));
+        if (a == null) return;
+        background("peppa-chip-skin", () -> {
+            Path p = skins.skinFor(a);
+            if (p == null) return;
+            Image img = new Image(p.toUri().toString());
+            if (img.isError() || img.getWidth() != 64) return;
+            ui(() -> {
+                if (key.equals(chipKey)) chipHead.setImage(SkinRenderer.head(img, 4));
+            });
+        });
+    }
+
+    /** Menu de contas (usado no topo e na nametag do início). */
+    javafx.scene.control.ContextMenu accountMenu() {
+        var m = new javafx.scene.control.ContextMenu();
+        Account cur = currentAccount();
+        for (Account a : cfg.accounts) {
+            var it = new javafx.scene.control.MenuItem((a == cur ? "✓  " : "     ") + a);
+            it.setOnAction(e -> selectAccount(a));
+            m.getItems().add(it);
+        }
+        if (!cfg.accounts.isEmpty()) m.getItems().add(new javafx.scene.control.SeparatorMenuItem());
+        var off = new javafx.scene.control.MenuItem("+  " + t("home.menu.offline"));
+        off.setOnAction(e -> addOfflineDialog());
+        var msa = new javafx.scene.control.MenuItem(t("msa.signIn"));
+        msa.setOnAction(e -> microsoftLogin());
+        var manage = new javafx.scene.control.MenuItem("⚙  " + t("home.menu.manageAccounts"));
+        manage.setOnAction(e -> show("config"));
+        m.getItems().addAll(off, msa, manage);
+        return m;
     }
 
     // ================================================================= seleção atual
@@ -359,9 +418,35 @@ public final class PeppaApp extends Application {
         return busy;
     }
 
+    /** Jogo aberto agora pelo launcher (null = nenhum). */
+    private volatile GameLauncher.Launched running;
+
+    boolean gameRunning() {
+        return running != null && running.process().isAlive();
+    }
+
+    /** Fecha o jogo à força, depois de avisar o risco. */
+    void stopGame() {
+        GameLauncher.Launched l = running;
+        if (l == null || !l.process().isAlive()) return;
+        if (!confirm(t("play.stop.title"), t("play.stop.text"))) return;
+        l.process().descendants().forEach(ProcessHandle::destroyForcibly);
+        l.process().destroyForcibly();
+        status(t("play.stopped"));
+    }
+
     void play(String joinServer) {
+        play(joinServer, currentProfile());
+    }
+
+    /** Entra num servidor favorito com a versão escolhida para ele (ou a padrão dos servidores). */
+    void joinServer(Config.ServerEntry s) {
+        Profile p = cfg.serverProfile(s);
+        play(s.address, p);
+    }
+
+    void play(String joinServer, Profile p) {
         if (busy) return;
-        Profile p = currentProfile();
         Account a = currentAccount();
         if (p == null) {
             alert(t("play.noProfile.title"), t("play.noProfile.text"));
@@ -384,12 +469,15 @@ public final class PeppaApp extends Application {
                         status(t("play.modError"));
                     }
                 });
+                running = l;
                 ui(() -> {
                     progressDone();
                     status(t("play.opened", String.valueOf(l.java().major()))
                             + (joinServer == null ? "" : "  ·  " + t("play.joining", joinServer)));
+                    refreshAll(); // JOGAR vira ENCERRAR
                 });
                 l.process().onExit().thenAccept(proc -> ui(() -> {
+                    running = null;
                     status(t("play.closed", String.valueOf(proc.exitValue()), l.log().getFileName().toString()));
                     setBusy(false);
                 }));

@@ -189,3 +189,16 @@
 .footer .label { -fx-font-size: 12px; -fx-text-fill: -muted; }
 .footer .hyperlink { -fx-font-size: 12px; }
 .status-text { -fx-font-size: 12px; -fx-text-fill: -text; }
+
+/* botão JOGAR vira ENCERRAR enquanto o jogo está aberto */
+.button.play.stop { -fx-background-color: linear-gradient(to bottom, #ff4a7c, #d8124b);
+    -fx-effect: dropshadow(gaussian, rgba(255,22,84,0.6), 28, 0.25, 0, 4); }
+.button.play.stop:hover { -fx-background-color: linear-gradient(to bottom, #ff6b93, #e8335a); }
+.server-version { -fx-pref-width: 170; }
+
+/* conta em uso, no topo */
+.button.account-chip { -fx-background-color: rgba(0,0,0,0.25); -fx-border-color: transparent; -fx-background-radius: 12;
+    -fx-padding: 5 12 5 8; }
+.button.account-chip:hover { -fx-background-color: rgba(127,71,255,0.25); }
+.chip-name { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -text; }
+.chip-type { -fx-font-size: 10px; -fx-text-fill: -muted; }

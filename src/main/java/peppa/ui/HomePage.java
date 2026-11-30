@@ -91,7 +91,10 @@ final class HomePage implements Page {
 
         // jogar + versão
         play.getStyleClass().add("play");
-        play.setOnAction(e -> app.play(null));
+        play.setOnAction(e -> {
+            if (app.gameRunning()) app.stopGame();
+            else app.play(null);
+        });
         version.getStyleClass().add("version-pill");
         version.setOnAction(e -> versionMenu().show(version, Side.TOP, 0, -8));
         Tooltip.install(version, new Tooltip(t("home.chooseVersion")));
@@ -141,7 +144,12 @@ final class HomePage implements Page {
         Profile p = app.currentProfile();
         version.setText(p == null ? t("home.chooseVersion") + "  ▾" : p.name + "   ·   " + p.describe() + "   ▾");
         version.setGraphic(p == null ? null : app.iconView(app.profileIcon(p), 18));
-        play.setDisable(app.busy());
+        // Com o jogo aberto, o botão vira ENCERRAR (vermelho).
+        boolean running = app.gameRunning();
+        play.setText(running ? "■   " + t("play.stop") : "▶   " + t("home.play"));
+        play.getStyleClass().remove("stop");
+        if (running) play.getStyleClass().add("stop");
+        play.setDisable(!running && app.busy());
         Color c = app.george() ? Color.web("#3a46ff") : Color.web("#ff1654");
         pedestal.setFill(new RadialGradient(0, 0, 0.5, 0.5, 0.5, true, CycleMethod.NO_CYCLE,
                 new Stop(0, c.deriveColor(0, 1, 1, 0.55)), new Stop(0.6, c.deriveColor(0, 1, 1, 0.18)),
@@ -238,7 +246,7 @@ final class HomePage implements Page {
             text.setMinWidth(0);
             Button join = new Button(t("server.join"));
             join.setMinWidth(Region.USE_PREF_SIZE);
-            join.setOnAction(e -> app.play(s.address));
+            join.setOnAction(e -> app.joinServer(s));
             HBox row = new HBox(10, dot, text, join);
             row.setAlignment(Pos.CENTER_LEFT);
             servers.getChildren().add(row);

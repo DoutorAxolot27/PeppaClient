@@ -33,7 +33,7 @@ import java.util.Random;
  * (sorteada a partir do UUID, então é sempre a mesma). Arrastar gira; clicar dá uma volta.
  */
 final class SkinView3D extends Pane {
-    private static final int TEX_SCALE = 8;
+    private static final int TEX_SCALE = 16;
 
     private final Group model = new Group();
     private final Rotate yaw = new Rotate(0, Rotate.Y_AXIS);
@@ -148,7 +148,8 @@ final class SkinView3D extends Pane {
     /** Troca a skin e a pose (seed = identificador da conta; mesma conta, mesma pose). */
     void setSkin(Image skin, long seed) {
         skin = SkinRenderer.normalize(skin);
-        Image tex = upscale(skin);
+        Image tex = upscale(skin, true);
+        Image outerTex = upscale(skin, false);
         boolean modern = skin.getHeight() >= 64;
         PixelReader r = skin.getPixelReader();
         boolean slim = modern && (r.getArgb(54, 24) >>> 24) == 0 && (r.getArgb(54, 30) >>> 24) == 0;
@@ -160,7 +161,7 @@ final class SkinView3D extends Pane {
         base.setDiffuseMap(tex);
         base.setSpecularColor(Color.BLACK);
         PhongMaterial outer = new PhongMaterial(Color.WHITE);
-        outer.setDiffuseMap(tex);
+        outer.setDiffuseMap(outerTex);
         outer.setSpecularColor(Color.BLACK);
 
         // cabeça: pivô no pescoço (y=-24)
@@ -217,7 +218,7 @@ final class SkinView3D extends Pane {
         double y0 = -grow, y1 = h + grow;
         double z0 = -d / 2 - grow, z1 = d / 2 + grow;
         TriangleMesh m = new TriangleMesh();
-        double e = 0.02; // evita "vazar" pixel do vizinho na borda
+        double e = 1.5 / TEX_SCALE; // recua 1,5 texel: não pega a cor do pixel vizinho na borda da face
         // cada face: 4 cantos (sup-esq, sup-dir, inf-dir, inf-esq) como vistos de fora + retângulo da textura
         face(m, new double[]{x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0}, u + d, v + d, w, h, tw, th, e);           // frente
         face(m, new double[]{x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1}, u + 2 * d + w, v + d, w, h, tw, th, e);   // costas
@@ -243,16 +244,45 @@ final class SkinView3D extends Pane {
         m.getFaces().addAll(pi, ti, pi + 3, ti + 3, pi + 2, ti + 2);
     }
 
-    /** Amplia a skin sem suavizar, senão o JavaFX borra os pixels na textura 3D. */
-    private static Image upscale(Image skin) {
+    /**
+     * Amplia a skin sem suavizar (senão o JavaFX borra os pixels na textura 3D).
+     * opaque = camada de dentro, sempre opaca. Na camada de fora, cada pixel fica totalmente visível ou totalmente
+     * transparente (como o jogo faz), e o transparente herda a cor do vizinho: assim a borda não vira uma linha escura.
+     */
+    private static Image upscale(Image skin, boolean opaque) {
         int w = (int) skin.getWidth();
         int h = (int) skin.getHeight();
-        WritableImage out = new WritableImage(w * TEX_SCALE, h * TEX_SCALE);
         PixelReader r = skin.getPixelReader();
-        PixelWriter pw = out.getPixelWriter();
+        int[] px = new int[w * h];
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int c = r.getArgb(x, y);
+                px[y * w + x] = opaque ? (c | 0xFF000000) : ((c >>> 24) >= 0x80 ? (c | 0xFF000000) : (c & 0x00FFFFFF));
+            }
+        }
+        if (!opaque) {
+            int[] src = px.clone();
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    if ((src[y * w + x] >>> 24) != 0) continue;
+                    int[][] n = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                    for (int[] d : n) {
+                        int nx = x + d[0], ny = y + d[1];
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        int c = src[ny * w + nx];
+                        if ((c >>> 24) != 0) {
+                            px[y * w + x] = c & 0x00FFFFFF;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        WritableImage out = new WritableImage(w * TEX_SCALE, h * TEX_SCALE);
+        PixelWriter pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int c = px[y * w + x];
                 for (int j = 0; j < TEX_SCALE; j++) {
                     for (int i = 0; i < TEX_SCALE; i++) pw.setArgb(x * TEX_SCALE + i, y * TEX_SCALE + j, c);
                 }

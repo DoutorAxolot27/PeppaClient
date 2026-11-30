@@ -4,6 +4,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -16,6 +17,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 import peppa.core.Account;
 import peppa.core.Config;
+import peppa.core.Profile;
 import peppa.core.ServerPing;
 
 import java.io.ByteArrayInputStream;
@@ -32,6 +34,16 @@ final class FriendsPage implements Page {
     private final TextField friendName = new TextField();
     private final TextField serverName = new TextField();
     private final TextField serverAddr = new TextField();
+    private final ComboBox<Profile> defaultVersion = new ComboBox<>();
+    private boolean loadingDefault;
+
+    /** Item do seletor de versão de um servidor: perfil escolhido ou "padrão" (profile == null). */
+    private record Choice(Profile profile, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     FriendsPage(PeppaApp app) {
         this.app = app;
@@ -66,8 +78,20 @@ final class FriendsPage implements Page {
         ScrollPane sScroll = new ScrollPane(serverList);
         sScroll.setFitToWidth(true);
         VBox.setVgrow(sScroll, Priority.ALWAYS);
+        // versão padrão dos servidores: só perfis sem modpack, para não abrir um servidor com mods sem querer
+        defaultVersion.setOnAction(e -> {
+            if (loadingDefault || defaultVersion.getValue() == null) return;
+            app.cfg.defaultServerProfile = defaultVersion.getValue().id;
+            app.save();
+            refreshServers();
+        });
+        Label dvLabel = new Label(t("servers.defaultVersion"));
+        dvLabel.getStyleClass().add("muted");
+        dvLabel.setMinWidth(Region.USE_PREF_SIZE);
+        HBox defaultRow = new HBox(10, dvLabel, defaultVersion);
+        defaultRow.setAlignment(Pos.CENTER_LEFT);
         VBox servers = card(t("servers.title"), new HBox(8, serverName, serverAddr, addS),
-                new HBox(10, refresh, sHint), sScroll);
+                new HBox(10, refresh, sHint), defaultRow, sScroll);
 
         HBox cols = new HBox(18, friends, servers);
         HBox.setHgrow(friends, Priority.ALWAYS);
@@ -171,6 +195,10 @@ final class FriendsPage implements Page {
     }
 
     private void refreshServers() {
+        loadingDefault = true;
+        defaultVersion.getItems().setAll(app.cfg.profiles.stream().filter(p -> p.source == null).toList());
+        defaultVersion.getSelectionModel().select(app.cfg.serverProfile(null));
+        loadingDefault = false;
         serverList.getChildren().clear();
         if (app.cfg.servers.isEmpty()) {
             Label l = new Label(t("servers.empty"));
@@ -191,7 +219,30 @@ final class FriendsPage implements Page {
             motd.setWrapText(true);
             motd.setMaxHeight(36);
             n.setMinWidth(Region.USE_PREF_SIZE);
-            VBox text = new VBox(2, n, addr, motd);
+            // versão deste servidor: "padrão" ou um perfil específico (modpacks aparecem marcados)
+            ComboBox<Choice> ver = new ComboBox<>();
+            Profile def = app.cfg.serverProfile(null);
+            Choice useDefault = new Choice(null, t("servers.useDefault", def == null ? "-" : def.name));
+            ver.getItems().add(useDefault);
+            Choice selected = useDefault;
+            for (Profile p : app.cfg.profiles) {
+                Choice c = new Choice(p, p.source != null ? "⚠ " + p.name + " (" + t("servers.modpack") + ")" : p.name);
+                ver.getItems().add(c);
+                if (p.id.equals(s.profileId)) selected = c;
+            }
+            ver.getSelectionModel().select(selected);
+            ver.getStyleClass().add("server-version");
+            ver.setOnAction(e -> {
+                Choice c = ver.getValue();
+                s.profileId = c == null || c.profile() == null ? null : c.profile().id;
+                app.save();
+            });
+            Label verLabel = new Label(t("servers.version.label"));
+            verLabel.getStyleClass().addAll("muted", "small");
+            verLabel.setMinWidth(Region.USE_PREF_SIZE);
+            HBox verRow = new HBox(6, verLabel, ver);
+            verRow.setAlignment(Pos.CENTER_LEFT);
+            VBox text = new VBox(2, n, addr, motd, verRow);
             text.setMinWidth(120);
             HBox.setHgrow(text, Priority.ALWAYS);
             Circle dot = new Circle(6);
@@ -201,7 +252,7 @@ final class FriendsPage implements Page {
             stats.setMinWidth(Region.USE_PREF_SIZE);
             Button join = new Button(t("server.join"));
             join.getStyleClass().addAll("btn-fill", "red");
-            join.setOnAction(e -> app.play(s.address));
+            join.setOnAction(e -> app.joinServer(s));
             Button copy = new Button(t("common.copy"));
             copy.setTooltip(new javafx.scene.control.Tooltip(t("servers.copyAddress", s.address)));
             copy.setOnAction(e -> app.copyText(s.address));

@@ -19,6 +19,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 import peppa.core.Account;
 import peppa.core.Config;
@@ -82,6 +83,7 @@ final class SkinsPage implements Page {
         reset.setOnAction(e -> resetSkin());
 
         Label hint = new Label(t("skins.hint"));
+        hint.setMinHeight(Region.USE_PREF_SIZE);
         hint.setWrapText(true);
         hint.getStyleClass().addAll("muted", "small");
 
@@ -98,6 +100,8 @@ final class SkinsPage implements Page {
         Button addPng = new Button("+ " + t("skins.addPng"));
         addPng.getStyleClass().addAll("btn-fill");
         addPng.setOnAction(e -> choosePng());
+        Button addFolder = new Button(t("skins.importFolder"));
+        addFolder.setOnAction(e -> chooseFolder());
         search.setPromptText(t("skins.copyPrompt"));
         search.setOnAction(e -> copyFromPlayer());
         HBox.setHgrow(search, Priority.ALWAYS);
@@ -115,7 +119,7 @@ final class SkinsPage implements Page {
         dropHint.getStyleClass().addAll("muted", "small");
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox top = new HBox(12, closetTitle, gap, addPng);
+        HBox top = new HBox(10, closetTitle, gap, addFolder, addPng);
         top.setAlignment(Pos.CENTER_LEFT);
         VBox wardrobe = new VBox(12, top, new HBox(8, search, go), searchStatus, scroll, dropHint);
         wardrobe.getStyleClass().add("card");
@@ -126,7 +130,7 @@ final class SkinsPage implements Page {
         });
         wardrobe.setOnDragDropped(e -> {
             List<File> files = e.getDragboard().getFiles();
-            if (files != null) for (File file : files) addPng(file, false);
+            if (files != null) addMany(files);
             e.setDropCompleted(true);
             e.consume();
         });
@@ -282,27 +286,59 @@ final class SkinsPage implements Page {
 
     // ---------------------------------------------------------------- adicionar
 
+    /** Escolhe um ou vários .png de uma vez (Ctrl/Shift para selecionar vários). */
     private void choosePng() {
         FileChooser fc = new FileChooser();
         fc.setTitle(t("skins.choose.title"));
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("skins.choose.filter"), "*.png"));
-        File file = fc.showOpenDialog(app.stage);
-        if (file != null) addPng(file, true);
+        List<File> files = fc.showOpenMultipleDialog(app.stage);
+        if (files == null || files.isEmpty()) return;
+        if (files.size() == 1) addPng(files.get(0), true);
+        else addMany(files);
+    }
+
+    /** Guarda todas as skins (.png) de uma pasta. */
+    private void chooseFolder() {
+        DirectoryChooser dc = new DirectoryChooser();
+        dc.setTitle(t("skins.importFolder.title"));
+        File dir = dc.showDialog(app.stage);
+        if (dir == null) return;
+        File[] files = dir.listFiles((d, n) -> n.toLowerCase().endsWith(".png"));
+        addMany(files == null ? List.of() : List.of(files));
+    }
+
+    private void addMany(List<File> files) {
+        int ok = 0;
+        int skipped = 0;
+        for (File f : files) {
+            if (!f.getName().toLowerCase().endsWith(".png")) continue;
+            if (addPng(f, false, true)) ok++;
+            else skipped++;
+        }
+        searchStatus.setText(t("skins.imported", String.valueOf(ok), String.valueOf(skipped)));
+        shown();
     }
 
     private void addPng(File file, boolean wearNow) {
-        if (!file.getName().toLowerCase().endsWith(".png")) return;
+        addPng(file, wearNow, false);
+    }
+
+    /** @param quiet sem janela de aviso (importação em lote: só conta as que não são skin) */
+    private boolean addPng(File file, boolean wearNow, boolean quiet) {
+        if (!file.getName().toLowerCase().endsWith(".png")) return false;
         Image img = new Image(file.toURI().toString());
         if (img.isError() || img.getWidth() != 64 || (img.getHeight() != 64 && img.getHeight() != 32)) {
-            app.alert(t("skins.notSkin.title"), t("skins.notSkin.text", file.getName()));
-            return;
+            if (!quiet) app.alert(t("skins.notSkin.title"), t("skins.notSkin.text", file.getName()));
+            return false;
         }
         try {
             Config.WardrobeItem it = store(file.toPath(), file.getName().replaceAll("(?i)\\.png$", ""));
             if (wearNow) wear(it);
-            else shown();
+            else if (!quiet) shown();
+            return true;
         } catch (Exception e) {
-            app.alert(t("skins.saveError"), e.getMessage());
+            if (!quiet) app.alert(t("skins.saveError"), e.getMessage());
+            return false;
         }
     }
 

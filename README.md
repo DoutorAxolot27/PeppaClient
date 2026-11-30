@@ -31,6 +31,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Base versions** in plain vanilla: 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 and the latest release, with **automatic Java download** when the right one is missing.
 - **3D character** with a pose of its own for each account (drag to turn it).
 - **6 languages:** Português, English, Español, Русский, 日本語 and 中文 (Settings → Language).
+- **Account chip** in the top bar, a **STOP** button while the game is open (with a warning), and a **version per favorite server** (vanilla by default, never a modpack by accident).
 
 ### Running
 
@@ -171,6 +172,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Versões base** em vanilla puro: 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 e a mais recente, com **download automático do Java** quando falta o certo.
 - **Personagem em 3D** com uma pose própria para cada conta (arraste para girar).
 - **6 idiomas:** Português, English, Español, Русский, 日本語 e 中文 (Configurações → Idioma).
+- **Conta em uso no topo**, botão **ENCERRAR** enquanto o jogo está aberto (com aviso) e **versão por servidor favorito** (vanilla por padrão, nunca um modpack sem querer).
 
 ### Rodar
 

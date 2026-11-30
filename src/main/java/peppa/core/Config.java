@@ -21,9 +21,26 @@ public final class Config {
     /** Servidores favoritos, com status ao vivo. */
     public List<ServerEntry> servers = new ArrayList<>();
 
+    /** Versão usada pelos servidores favoritos que não têm uma escolhida (sempre um perfil sem modpack). */
+    public String defaultServerProfile;
+
+    /** Perfil para entrar no servidor: o escolhido nele, senão o padrão, senão o primeiro vanilla. */
+    public Profile serverProfile(ServerEntry s) {
+        Profile p = s == null ? null : profile(s.profileId);
+        if (p != null) return p;
+        p = profile(defaultServerProfile);
+        if (p != null) return p;
+        p = profile("v1211");
+        if (p != null) return p;
+        return profiles.stream().filter(x -> x.source == null && !x.hasLoader()).findFirst()
+                .orElse(profiles.isEmpty() ? null : profiles.get(0));
+    }
+
     public static final class ServerEntry {
         public String name;
         public String address;
+        /** Perfil (versão) para abrir este servidor. Vazio = versão padrão dos servidores. */
+        public String profileId;
 
         public ServerEntry() {}
 
