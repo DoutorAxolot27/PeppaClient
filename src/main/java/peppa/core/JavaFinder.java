@@ -82,6 +82,7 @@ public final class JavaFinder {
     public static int guessRequired(String mc) {
         try {
             String[] p = mc.split("\\.");
+            if (!"1".equals(p[0])) return 25; // numeração nova (26.1, 26.4...) pede Java 25
             int minor = Integer.parseInt(p[1]);
             int patch = p.length > 2 ? Integer.parseInt(p[2]) : 0;
             if (minor < 17) return 8;

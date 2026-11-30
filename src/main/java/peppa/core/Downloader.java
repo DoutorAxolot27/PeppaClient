@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * (cabeçalho Range) e só vira o arquivo final depois de conferir o SHA-1.
  */
 public final class Downloader {
-    public static final String USER_AGENT = "PeppaClient/0.1";
+    public static final String USER_AGENT = "PeppaClient/" + AppInfo.VERSION;
     private static final int ATTEMPTS = 4;
 
     public record Task(String url, Path target, String sha1, long size, List<String> fallbacks, boolean optional) {

@@ -14,6 +14,23 @@ public final class Config {
     public String selectedAccount;
     public String mode = "peppa";
     public Map<String, String> lastProfileByMode = new HashMap<>();
+    /** Amigos (nomes de jogador) mostrados na página Amigos. */
+    public List<String> friends = new ArrayList<>();
+    /** Servidores favoritos, com status ao vivo. */
+    public List<ServerEntry> servers = new ArrayList<>();
+
+    public static final class ServerEntry {
+        public String name;
+        public String address;
+
+        public ServerEntry() {}
+
+        public ServerEntry(String name, String address) {
+            this.name = name;
+            this.address = address;
+        }
+    }
+
     /** ID do app no Azure (Entra) para o login Microsoft. Também aceita a variável PEPPA_MSA_CLIENT_ID. */
     public String msaClientId;
     /** Chave da API oficial do CurseForge (console.curseforge.com). Também aceita PEPPA_CURSEFORGE_KEY. */
@@ -49,6 +66,8 @@ public final class Config {
         if (c.accounts == null) c.accounts = new ArrayList<>();
         if (c.profiles == null) c.profiles = new ArrayList<>();
         if (c.lastProfileByMode == null) c.lastProfileByMode = new HashMap<>();
+        if (c.friends == null) c.friends = new ArrayList<>();
+        if (c.servers == null) c.servers = new ArrayList<>();
         if (c.profiles.isEmpty()) {
             c.profiles.add(Profile.forge("pvp-189", "PvP 1.8.9 (Forge)", "1.8.9", "11.15.1.2318", 2048, "peppa"));
             c.profiles.add(Profile.forge("mods-1201", "Mods 1.20.1 (Forge)", "1.20.1", "47.2.0", 4096, "george"));

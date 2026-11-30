@@ -34,7 +34,8 @@ import java.util.zip.ZipFile;
 /** Monta o comando Java a partir do JSON da versão e abre o jogo, gravando um log por tentativa. */
 public final class GameLauncher {
     public static final String NAME = "PeppaClient";
-    public static final String VERSION = "0.1.0";
+    /** Versão do launcher; ver {@link AppInfo#VERSION}. */
+    public static final String VERSION = AppInfo.VERSION;
     private static final Pattern VAR = Pattern.compile("\\$\\{([A-Za-z0-9_]+)}");
 
     /** Linha de saída que indica que o Forge/Fabric não conseguiu carregar os mods (ex.: dependência faltando). */
@@ -73,6 +74,15 @@ public final class GameLauncher {
 
     public Launched launch(Profile p, Account a, String versionId, Progress pr, Consumer<String> gameOutput)
             throws IOException {
+        return launch(p, a, versionId, null, pr, gameOutput);
+    }
+
+    /**
+     * @param joinServer "host" ou "host:porta" para entrar direto num servidor ao abrir (pode ser null).
+     *                   1.20+ usa --quickPlayMultiplayer; versões antigas usam --server/--port.
+     */
+    public Launched launch(Profile p, Account a, String versionId, String joinServer, Progress pr,
+                           Consumer<String> gameOutput) throws IOException {
         JsonObject v = installer.resolver().loadMerged(versionId);
         int required = VersionResolver.requiredJava(v);
         JavaFinder.JavaInstall java = chooseJava(p, required, pr);
@@ -146,6 +156,20 @@ public final class GameLauncher {
             cmd.addAll(expand(Json.arr(args, "game"), vars));
         } else if (Json.str(v, "minecraftArguments") != null) {
             for (String s : Json.str(v, "minecraftArguments").trim().split("\\s+")) cmd.add(substitute(s, vars));
+        }
+        if (joinServer != null && !joinServer.isBlank()) {
+            String addr = joinServer.trim();
+            boolean modern = args != null && args.toString().contains("quickPlayMultiplayer");
+            if (modern) {
+                cmd.add("--quickPlayMultiplayer");
+                cmd.add(addr);
+            } else {
+                int c = addr.lastIndexOf(':');
+                cmd.add("--server");
+                cmd.add(c > 0 ? addr.substring(0, c) : addr);
+                cmd.add("--port");
+                cmd.add(c > 0 ? addr.substring(c + 1) : "25565");
+            }
         }
 
         Path log = openLog(p, a, versionId, java, required, gameDir, cmd);

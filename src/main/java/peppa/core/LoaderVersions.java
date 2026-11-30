@@ -42,6 +42,8 @@ public final class LoaderVersions {
         String prefix;
         if (legacy) {
             prefix = "1.20.1-";
+        } else if (!mc.startsWith("1.")) {
+            prefix = mc + ".";
         } else {
             String[] p = mc.split("\\.");
             prefix = p[1] + "." + (p.length > 2 ? p[2] : "0") + ".";

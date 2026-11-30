@@ -22,6 +22,10 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Modpack import**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC and plain zips.
 - **Create your own modpack**: search Modrinth inside the launcher, required dependencies are added automatically, add your own `.jar` files, and export as `.mrpack`.
 - **Windows executable** with Java bundled.
+- **New look (0.2.0):** dark purple theme, your character on a glowing pedestal (click to turn around), floating pixels in the mode's color.
+- **Friends** (with their skins) and **favorite servers** with live status, player count, ping and a **Join** button that opens the game straight into the server.
+- **Skins:** front and back preview, use your own `.png` or copy any player's skin by name.
+- **Newz:** Peppa Client releases and Minecraft news, plus an update notice when a new version is out.
 
 ### Running
 
@@ -44,7 +48,7 @@ To build the folder with the `.bat` launcher:
 .\gradlew.bat zipWindows
 ```
 
-Produces `dist\windows\PeppaClient\PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher) and `dist\windows\PeppaClient-0.1.0-windows.zip` for sharing. Playing 1.8.9 still requires Java 8 installed.
+Produces `dist\windows\PeppaClient\PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher) and `dist\windows\PeppaClient-<version>-windows.zip` for sharing. Playing 1.8.9 still requires Java 8 installed.
 
 ### Microsoft login (original accounts)
 
@@ -147,6 +151,10 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Importação de modpacks**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC e zip simples.
 - **Criação de modpack próprio**: busca no Modrinth dentro do launcher, dependências obrigatórias entram sozinhas, dá para adicionar seus `.jar` e exportar como `.mrpack`.
 - **Executável para Windows** com o Java embutido.
+- **Visual novo (0.2.0):** tema roxo-escuro, seu personagem num pedestal brilhante (clique para virar), pixels flutuando na cor do modo.
+- **Amigos** (com a skin de cada um) e **servidores favoritos** com status ao vivo, jogadores, ping e botão **Entrar** que abre o jogo já conectando no servidor.
+- **Skins:** frente e costas, usar um `.png` seu ou copiar a skin de qualquer jogador pelo nome.
+- **Newz:** versões do Peppa Client e notícias do Minecraft, com aviso quando sai versão nova.
 
 ### Rodar
 
@@ -169,7 +177,7 @@ Para gerar a pasta com o executável `.bat`:
 .\gradlew.bat zipWindows
 ```
 
-Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não precisa de Java instalado para abrir o launcher), e `dist\windows\PeppaClient-0.1.0-windows.zip` para compartilhar. Para jogar a 1.8.9 ainda é preciso um Java 8 instalado.
+Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não precisa de Java instalado para abrir o launcher), e `dist\windows\PeppaClient-<versão>-windows.zip` para compartilhar. Para jogar a 1.8.9 ainda é preciso um Java 8 instalado.
 
 ### Login Microsoft (contas originais)
 

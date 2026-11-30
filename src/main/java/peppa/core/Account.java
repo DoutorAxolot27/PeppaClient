@@ -13,6 +13,8 @@ public final class Account {
     public String accessToken;
     public long accessExpiresAt;
     public String xuid;
+    /** Skin escolhida no launcher (.png). Vazio = skin do nome/conta. */
+    public String skinPath;
 
     public Account() {}
 
