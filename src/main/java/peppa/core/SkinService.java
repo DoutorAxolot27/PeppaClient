@@ -47,6 +47,24 @@ public final class SkinService {
         return target;
     }
 
+    /** Guarda uma cópia da skin no guarda-roupa e devolve o item (ainda não salvo no config). */
+    public Config.WardrobeItem addToWardrobe(Path png, String name) throws IOException {
+        Path dirW = dir.resolve("wardrobe");
+        Files.createDirectories(dirW);
+        Config.WardrobeItem it = new Config.WardrobeItem();
+        it.id = java.util.UUID.randomUUID().toString().substring(0, 8);
+        it.name = name == null || name.isBlank() ? "Skin " + it.id : name.trim();
+        Path target = dirW.resolve(it.id + ".png");
+        Files.copy(png, target, StandardCopyOption.REPLACE_EXISTING);
+        it.file = target.toString();
+        it.addedAt = System.currentTimeMillis();
+        return it;
+    }
+
+    public void deleteFromWardrobe(Config.WardrobeItem it) throws IOException {
+        if (it.file != null && Path.of(it.file).startsWith(dir.resolve("wardrobe"))) Files.deleteIfExists(Path.of(it.file));
+    }
+
     public Path byName(String name) {
         if (name == null || !name.matches("[A-Za-z0-9_]{1,16}")) return null;
         Path cached = dir.resolve("cache").resolve(name.toLowerCase(Locale.ROOT) + ".png");

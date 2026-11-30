@@ -81,7 +81,7 @@ public final class MicrosoftAuth {
     public void ensureFresh(Account a, Progress pr) throws IOException {
         if (a.accessToken != null && a.accessExpiresAt - 300 > System.currentTimeMillis() / 1000) return;
         if (a.refreshToken == null) throw new IOException("Conta Microsoft sem sessão salva. Faça login de novo.");
-        pr.update("Renovando login Microsoft de " + a.username, -1);
+        pr.update(I18n.t("progress.msaRefresh", a.username), -1);
         JsonObject r = formRaw(MS + "token", Map.of(
                 "grant_type", "refresh_token",
                 "client_id", clientId,
@@ -97,7 +97,7 @@ public final class MicrosoftAuth {
         a.refreshToken = Json.str(msToken, "refresh_token") != null ? Json.str(msToken, "refresh_token") : a.refreshToken;
         String msAccess = Json.str(msToken, "access_token");
 
-        pr.update("Entrando no Xbox Live", -1);
+        pr.update(I18n.t("progress.xbox"), -1);
         JsonObject xblReq = new JsonObject();
         JsonObject props = new JsonObject();
         props.addProperty("AuthMethod", "RPS");
@@ -124,7 +124,7 @@ public final class MicrosoftAuth {
         JsonObject claim = Json.arr(Json.obj(xsts, "DisplayClaims"), "xui").get(0).getAsJsonObject();
         a.xuid = Json.str(claim, "xid");
 
-        pr.update("Entrando no Minecraft", -1);
+        pr.update(I18n.t("progress.minecraft"), -1);
         JsonObject mcReq = new JsonObject();
         mcReq.addProperty("identityToken", "XBL3.0 x=" + uhs + ";" + xstsToken);
         JsonObject mc;

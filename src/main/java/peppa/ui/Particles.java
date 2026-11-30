@@ -27,6 +27,14 @@ final class Particles extends Pane {
         }
     }
 
+    private volatile boolean stopped;
+
+    /** Para as animações (ao fechar a janela). */
+    void stop() {
+        stopped = true;
+        getChildren().clear();
+    }
+
     /** Peppa puxa para vermelho, George para azul; o roxo aparece nos dois. */
     void setMode(boolean george) {
         palette = george
@@ -59,7 +67,9 @@ final class Particles extends Pane {
                         new KeyValue(r.translateXProperty(), drift),
                         new KeyValue(r.opacityProperty(), 0),
                         new KeyValue(r.rotateProperty(), rnd.nextBoolean() ? 90 : -90)));
-        t.setOnFinished(e -> launch(r, false));
+        t.setOnFinished(e -> {
+            if (!stopped) launch(r, false);
+        });
         t.play();
     }
 }

@@ -13,6 +13,8 @@ public final class Config {
     public List<Profile> profiles = new ArrayList<>();
     public String selectedAccount;
     public String mode = "peppa";
+    /** Idioma da interface: pt-BR, en, es, ru, ja ou zh. */
+    public String language;
     public Map<String, String> lastProfileByMode = new HashMap<>();
     /** Amigos (nomes de jogador) mostrados na página Amigos. */
     public List<String> friends = new ArrayList<>();
@@ -29,6 +31,18 @@ public final class Config {
             this.name = name;
             this.address = address;
         }
+    }
+
+    /** Guarda-roupa: skins guardadas para vestir com um clique (vale para todas as contas). */
+    public List<WardrobeItem> wardrobe = new ArrayList<>();
+
+    public static final class WardrobeItem {
+        public String id;
+        public String name;
+        public String file;
+        public long addedAt;
+
+        public WardrobeItem() {}
     }
 
     /** ID do app no Azure (Entra) para o login Microsoft. Também aceita a variável PEPPA_MSA_CLIENT_ID. */
@@ -68,14 +82,107 @@ public final class Config {
         if (c.lastProfileByMode == null) c.lastProfileByMode = new HashMap<>();
         if (c.friends == null) c.friends = new ArrayList<>();
         if (c.servers == null) c.servers = new ArrayList<>();
-        if (c.profiles.isEmpty()) {
-            c.profiles.add(Profile.forge("pvp-189", "PvP 1.8.9 (Forge)", "1.8.9", "11.15.1.2318", 2048, "peppa"));
-            c.profiles.add(Profile.forge("mods-1201", "Mods 1.20.1 (Forge)", "1.20.1", "47.2.0", 4096, "george"));
-            c.lastProfileByMode.put("peppa", "pvp-189");
-            c.lastProfileByMode.put("george", "mods-1201");
+        if (c.wardrobe == null) c.wardrobe = new ArrayList<>();
+        if (c.baseProfilesAdded == null) c.baseProfilesAdded = new ArrayList<>();
+        if (c.language == null) c.language = I18n.systemDefault();
+        I18n.set(c.language);
+        if (c.ensureBaseProfiles()) {
+            c.cleanupAutoMods(dirs);
             c.save(dirs);
         }
         return c;
+    }
+
+    /** Apaga das pastas dos perfis os mods que o launcher tinha instalado sozinho (anotados em .peppa-auto.json). */
+    private void cleanupAutoMods(Dirs dirs) {
+        if (pendingCleanup == null) return;
+        for (Profile p : pendingCleanup) AutoMods.uninstall(p.gameDir(dirs));
+        pendingCleanup.clear();
+    }
+
+    /** Versões base que já foram oferecidas (se o usuário remover uma, ela não volta sozinha). */
+    public List<String> baseProfilesAdded = new ArrayList<>();
+
+    /**
+     * Versões base: Minecraft vanilla puro, sem mods, mais os dois perfis Forge do projeto (PvP 1.8.9 e Mods 1.20.1).
+     * "latest" = última versão lançada do Minecraft.
+     */
+    static List<Profile> baseProfiles() {
+        List<Profile> b = new ArrayList<>();
+        b.add(Profile.forge("pvp-189", "PvP 1.8.9 (Forge)", "1.8.9", "11.15.1.2318", 2048, "peppa"));
+        b.add(vanilla("v189", "1.8.9", "1.8.9", 2048, "peppa"));
+        b.add(vanilla("v1122", "1.12.2", "1.12.2", 3072, "george"));
+        b.add(vanilla("v1144", "1.14.4", "1.14.4", 3072, "george"));
+        b.add(vanilla("v1165", "1.16.5", "1.16.5", 4096, "george"));
+        b.add(vanilla("v1182", "1.18.2", "1.18.2", 4096, "george"));
+        b.add(vanilla("v1201", "1.20.1", "1.20.1", 4096, "george"));
+        b.add(vanilla("v1211", "1.21.1", "1.21.1", 4096, "peppa"));
+        b.add(vanilla("vlatest", "Mais recente", Profile.LATEST, 4096, "peppa"));
+        b.add(Profile.forge("mods-1201", "Mods 1.20.1 (Forge)", "1.20.1", "47.2.0", 4096, "george"));
+        return b;
+    }
+
+    private static Profile vanilla(String id, String name, String mc, int mem, String mode) {
+        Profile p = new Profile();
+        p.id = id;
+        p.name = name;
+        p.mcVersion = mc;
+        p.loader = "vanilla";
+        p.maxMemoryMb = mem;
+        p.mode = mode;
+        return p;
+    }
+
+    /** Versões base antigas (Forge/NeoForge por versão) que foram substituídas. */
+    private static final List<String> OLD_BASES = List.of("forge-1122", "forge-1144", "forge-1165", "forge-1182",
+            "neoforge-1211", "fabric-1211", "latest");
+
+    /** Perfis cujos mods automáticos precisam ser apagados na próxima abertura (ver {@link #cleanupAutoMods}). */
+    private transient List<Profile> pendingCleanup = new ArrayList<>();
+
+    /** Acrescenta as versões base que faltam, na ordem certa, sem mexer nos perfis do usuário. */
+    boolean ensureBaseProfiles() {
+        boolean changed = false;
+        if (pendingCleanup == null) pendingCleanup = new ArrayList<>();
+        if (!baseProfilesAdded.contains("optimized-v1")) {
+            profiles.removeIf(p -> OLD_BASES.contains(p.id) && p.source == null);
+            lastProfileByMode.values().removeIf(OLD_BASES::contains);
+            baseProfilesAdded.add("optimized-v1");
+            changed = true;
+        }
+        // As versões base voltaram a ser vanilla puro: tira os mods automáticos que tinham sido instalados.
+        if (!baseProfilesAdded.contains("vanilla-v2")) {
+            for (Profile base : baseProfiles()) {
+                Profile cur = profile(base.id);
+                if (cur == null) continue;
+                if (cur.autoMods != null) pendingCleanup.add(cur);
+                if (cur.optimized || cur.autoMods != null) {
+                    cur.name = base.name;
+                    cur.loader = base.loader;
+                    cur.loaderVersion = base.loaderVersion;
+                    cur.optimized = false;
+                    cur.autoMods = null;
+                }
+            }
+            baseProfilesAdded.add("vanilla-v2");
+            changed = true;
+        }
+        for (Profile base : baseProfiles()) {
+            if (baseProfilesAdded.contains(base.id)) continue;
+            if (profile(base.id) == null) profiles.add(base);
+            baseProfilesAdded.add(base.id);
+            changed = true;
+        }
+        if (changed) {
+            List<String> order = baseProfiles().stream().map(p -> p.id).toList();
+            List<Profile> sorted = new ArrayList<>();
+            for (String id : order) if (profile(id) != null) sorted.add(profile(id));
+            for (Profile p : profiles) if (!order.contains(p.id)) sorted.add(p);
+            profiles = sorted;
+            lastProfileByMode.putIfAbsent("peppa", "pvp-189");
+            lastProfileByMode.putIfAbsent("george", "mods-1201");
+        }
+        return changed;
     }
 
     public void save(Dirs dirs) throws IOException {

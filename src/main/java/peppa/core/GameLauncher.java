@@ -67,9 +67,12 @@ public final class GameLauncher {
             }
             return j;
         }
-        return JavaFinder.pick(JavaFinder.discover(dirs), required).orElseThrow(() -> new IOException(
-                "Nenhum Java " + required + " encontrado. Instale o Java " + required
-                        + " ou escolha o executável no perfil."));
+        var found = JavaFinder.pick(JavaFinder.discover(dirs), required);
+        if (found.isPresent()) return found.get();
+        // Não tem o Java certo no PC: baixa do Adoptium e guarda na pasta do launcher.
+        pr.log("Nenhum Java " + required + " no computador; baixando automaticamente.");
+        Path exe = JavaDownloader.ensure(dirs, installer.downloader(), required, pr);
+        return JavaFinder.inspect(exe).orElseThrow(() -> new IOException("Java " + required + " baixado não abriu: " + exe));
     }
 
     public Launched launch(Profile p, Account a, String versionId, Progress pr, Consumer<String> gameOutput)
@@ -89,6 +92,7 @@ public final class GameLauncher {
 
         Path gameDir = p.gameDir(dirs);
         Files.createDirectories(gameDir);
+        AutoMods.syncSkin(p, a, dirs, new SkinService(dirs), pr);
         Path natives = dirs.version(versionId).resolve("natives");
 
         List<String> classpath = new ArrayList<>();
@@ -174,7 +178,7 @@ public final class GameLauncher {
 
         Path log = openLog(p, a, versionId, java, required, gameDir, cmd);
         pr.log("Log desta tentativa: " + log);
-        pr.update("Abrindo " + p.name + " com Java " + java.major(), -1);
+        pr.update(I18n.t("progress.opening", p.name, String.valueOf(java.major())), -1);
 
         Process proc = new ProcessBuilder(cmd).directory(gameDir.toFile()).redirectErrorStream(true).start();
         pump(proc, log, gameOutput);

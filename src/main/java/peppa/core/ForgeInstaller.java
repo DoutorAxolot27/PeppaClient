@@ -44,7 +44,7 @@ public final class ForgeInstaller {
     /** loader = "forge" ou "neoforge". */
     public String install(String loader, String mc, String version, Path javaForInstaller, Progress pr)
             throws IOException {
-        pr.update("Baixando instalador do " + ("neoforge".equals(loader) ? "NeoForge " : "Forge ") + version, -1);
+        pr.update(I18n.t("progress.downloadInstaller", "neoforge".equals(loader) ? "NeoForge" : "Forge", version), -1);
         Path installer = "neoforge".equals(loader) ? downloadNeoForgeInstaller(mc, version) : downloadInstaller(mc, version);
         pr.log("Instalador do Forge: " + installer);
         JsonObject profile;
@@ -126,7 +126,7 @@ public final class ForgeInstaller {
         Path log = dirs.logs().resolve("forge-install-" + ts + "-" + id + ".log");
         List<String> cmd = List.of(java.toString(), "-Djava.awt.headless=true", "-jar", installer.toString(),
                 "--installClient", dirs.root.toString());
-        pr.update("Instalando Forge " + id + " (pode levar alguns minutos)", -1);
+        pr.update(I18n.t("progress.installForge", id), -1);
         pr.log("Comando: " + String.join(" ", cmd));
         pr.log("Log do instalador: " + log);
 

@@ -15,6 +15,8 @@ import peppa.core.LoaderVersions;
 
 import java.util.List;
 
+import static peppa.core.I18n.t;
+
 /** Pergunta nome, versão do Minecraft, loader e versão do loader. Usado em "Criar modpack" e "Novo perfil". */
 final class NewProfileDialog extends Dialog<NewProfileDialog.Result> {
 
@@ -42,24 +44,24 @@ final class NewProfileDialog extends Dialog<NewProfileDialog.Result> {
         mc.setValue("1.20.1");
         loader.getItems().setAll(LOADERS);
         loader.setValue(defaultLoader);
-        loaderVersion.setPromptText("buscando…");
+        loaderVersion.setPromptText(t("common.loading"));
         hint.getStyleClass().add("muted");
 
         GridPane g = new GridPane();
         g.setHgap(10);
         g.setVgap(10);
         g.setPadding(new Insets(10));
-        g.addRow(0, new Label("Nome"), name);
+        g.addRow(0, new Label(t("dialog.name")), name);
         g.addRow(1, new Label("Minecraft"), mc);
         g.addRow(2, new Label("Loader"), loader);
-        g.addRow(3, new Label("Versão do loader"), loaderVersion);
+        g.addRow(3, new Label(t("dialog.loaderVersion")), loaderVersion);
         g.add(hint, 1, 4);
         getDialogPane().setContent(g);
         if (owner != null && owner.getScene() != null) {
             getDialogPane().getStylesheets().setAll(owner.getScene().getStylesheets());
         }
 
-        ButtonType ok = new ButtonType("Criar", ButtonBar.ButtonData.OK_DONE);
+        ButtonType ok = new ButtonType(t("common.create"), ButtonBar.ButtonData.OK_DONE);
         getDialogPane().getButtonTypes().addAll(ok, ButtonType.CANCEL);
         setResultConverter(b -> b == ok ? new Result(name.getText().trim(), mc.getValue().trim(),
                 loader.getValue().toLowerCase(), loaderVersion.getText().trim()) : null);
@@ -101,13 +103,13 @@ final class NewProfileDialog extends Dialog<NewProfileDialog.Result> {
         }
         loaderVersion.setDisable(false);
         loaderVersion.setText("");
-        hint.setText("Buscando a versão recomendada do " + l + "…");
+        hint.setText(t("dialog.searchingRecommended", l));
         Thread t = new Thread(() -> {
             String found;
             String msg;
             try {
                 found = LoaderVersions.recommended(installer.downloader(), l, v.trim());
-                msg = "Versão recomendada do " + l + " para " + v + ". Pode trocar se quiser.";
+                msg = t("dialog.recommended", l, v);
             } catch (Exception e) {
                 found = "";
                 msg = e.getMessage();

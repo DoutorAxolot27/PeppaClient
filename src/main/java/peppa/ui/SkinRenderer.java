@@ -15,7 +15,33 @@ final class SkinRenderer {
 
     private SkinRenderer() {}
 
+    /**
+     * Skins antigas (64x32) às vezes têm a camada do chapéu toda preenchida, sem nenhum pixel transparente.
+     * O jogo ignora o chapéu nesse caso; aqui fazemos o mesmo para o rosto não sumir.
+     */
+    static Image normalize(Image skin) {
+        if (skin.getHeight() >= 64) return skin;
+        PixelReader r = skin.getPixelReader();
+        for (int y = 0; y < 16; y++) {
+            for (int x = 32; x < 64; x++) {
+                if ((r.getArgb(x, y) >>> 24) < 0x80) return skin; // já tem transparência: chapéu de verdade
+            }
+        }
+        int w = (int) skin.getWidth();
+        int h = (int) skin.getHeight();
+        WritableImage out = new WritableImage(w, h);
+        PixelWriter pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                boolean hat = y < 16 && x >= 32;
+                pw.setArgb(x, y, hat ? 0 : r.getArgb(x, y));
+            }
+        }
+        return out;
+    }
+
     static WritableImage body(Image skin, boolean back, int scale) {
+        skin = normalize(skin);
         PixelReader r = skin.getPixelReader();
         boolean modern = skin.getHeight() >= 64;
         boolean slim = modern && alpha(r, 54, 24) == 0 && alpha(r, 54, 30) == 0;
@@ -65,6 +91,7 @@ final class SkinRenderer {
 
     /** Só o rosto (com o chapéu), para avatares. */
     static WritableImage head(Image skin, int scale) {
+        skin = normalize(skin);
         PixelReader r = skin.getPixelReader();
         int[] c = new int[64];
         for (int y = 0; y < 8; y++) {

@@ -80,6 +80,7 @@ public final class JavaFinder {
      * No lançamento vale o campo javaVersion do JSON da versão.
      */
     public static int guessRequired(String mc) {
+        if (Profile.LATEST.equalsIgnoreCase(mc)) return 25;
         try {
             String[] p = mc.split("\\.");
             if (!"1".equals(p[0])) return 25; // numeração nova (26.1, 26.4...) pede Java 25

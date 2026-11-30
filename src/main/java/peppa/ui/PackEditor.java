@@ -8,11 +8,14 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.TransferMode;
@@ -26,68 +29,104 @@ import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import peppa.core.CurseForgeClient;
 import peppa.core.ModpackCreator;
 import peppa.core.ModrinthClient;
 import peppa.core.Profile;
 import peppa.core.Progress;
 
 import java.io.File;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-/** Editor do modpack próprio: busca no Modrinth à esquerda, mods do pack à direita, exportar .mrpack. */
+import static peppa.core.I18n.t;
+
+/**
+ * Editor do modpack próprio: busca no Modrinth ou no CurseForge à esquerda, os mods do pack à direita,
+ * .jar próprios e exportação .mrpack.
+ */
 final class PackEditor {
     private final ModpackCreator creator;
     private final Profile profile;
     private final Consumer<String> log;
+    private final Consumer<String> browse;
+    private final Supplier<String> cfKey;
     private final Stage stage = new Stage();
     private final Image fallbackIcon;
 
     private final TextField query = new TextField();
-    private final ObservableList<ModrinthClient.Hit> results = FXCollections.observableArrayList();
+    private final ObservableList<ModpackCreator.Hit> results = FXCollections.observableArrayList();
     private final ObservableList<ModpackCreator.Entry> mods = FXCollections.observableArrayList();
     private final Set<String> inPack = new HashSet<>();
     private final Label status = new Label();
     private final Label packTitle = new Label();
-    private final CheckBox includeConfig = new CheckBox("Incluir a pasta config/ ao exportar");
-    private boolean busy;
+    private final Label sourceNote = new Label();
+    private final Hyperlink blockedLink = new Hyperlink();
+    private final ToggleButton modrinthBtn = new ToggleButton("Modrinth");
+    private final ToggleButton cfBtn = new ToggleButton("CurseForge");
+    private final CheckBox includeConfig = new CheckBox(t("editor.includeConfig"));
+    private volatile boolean busy;
+    private int searchId;
 
-    PackEditor(Window owner, ModpackCreator creator, Profile profile, Image fallbackIcon, Consumer<String> log) {
+    PackEditor(Window owner, ModpackCreator creator, Profile profile, Image fallbackIcon, Image modrinthIcon,
+               Image cfIcon, Supplier<String> cfKey, Consumer<String> browse, Consumer<String> log) {
         this.creator = creator;
         this.profile = profile;
         this.fallbackIcon = fallbackIcon;
+        this.cfKey = cfKey;
+        this.browse = browse;
         this.log = log;
         stage.initOwner(owner);
         stage.initModality(Modality.WINDOW_MODAL);
         stage.setTitle("Modpack: " + profile.name);
 
+        // --- de onde vêm os mods
+        ToggleGroup src = new ToggleGroup();
+        for (ToggleButton b : new ToggleButton[]{modrinthBtn, cfBtn}) {
+            b.setToggleGroup(src);
+            b.getStyleClass().add("nav");
+        }
+        modrinthBtn.getStyleClass().add("purple");
+        cfBtn.getStyleClass().add("red");
+        modrinthBtn.setGraphic(icon(modrinthIcon, 18));
+        cfBtn.setGraphic(icon(cfIcon, 18));
+        modrinthBtn.setSelected(true);
+        src.selectedToggleProperty().addListener((o, a, b) -> {
+            if (b == null) a.setSelected(true); // sempre uma fonte escolhida
+            else search();
+        });
+        Label versionLbl = new Label(profile.describe());
+        versionLbl.getStyleClass().add("muted");
+        HBox sources = new HBox(8, modrinthBtn, cfBtn, new Region(), versionLbl);
+        HBox.setHgrow(sources.getChildren().get(2), Priority.ALWAYS);
+        sources.setAlignment(Pos.CENTER_LEFT);
+
         // --- busca
-        query.setPromptText("Buscar mods no Modrinth (ex.: jei, sodium, create)…");
+        query.setPromptText(t("editor.searchPrompt"));
         query.setOnAction(e -> search());
-        Button go = new Button("Buscar");
+        Button go = new Button(t("common.search"));
         go.setOnAction(e -> search());
         HBox.setHgrow(query, Priority.ALWAYS);
         HBox searchRow = new HBox(8, query, go);
-        ListView<ModrinthClient.Hit> resultList = new ListView<>(results);
+        sourceNote.getStyleClass().addAll("muted", "small");
+        sourceNote.setWrapText(true);
+        ListView<ModpackCreator.Hit> resultList = new ListView<>(results);
         resultList.setCellFactory(lv -> new HitCell());
-        resultList.setPlaceholder(new Label("Nenhum resultado."));
+        resultList.setPlaceholder(new Label(t("editor.noResults")));
         VBox.setVgrow(resultList, Priority.ALWAYS);
-        Label left = new Label("Modrinth · " + profile.describe());
-        left.getStyleClass().add("section-title");
-        VBox leftBox = new VBox(10, left, searchRow, resultList);
+        VBox leftBox = new VBox(10, sources, searchRow, sourceNote, resultList);
         leftBox.setPadding(new Insets(12));
 
         // --- mods do pack
         packTitle.getStyleClass().add("section-title");
         ListView<ModpackCreator.Entry> modList = new ListView<>(mods);
         modList.setCellFactory(lv -> new EntryCell());
-        modList.setPlaceholder(new Label("Ainda vazio. Adicione mods da busca\nou arraste .jar para cá."));
+        modList.setPlaceholder(new Label(t("editor.packEmpty")));
         VBox.setVgrow(modList, Priority.ALWAYS);
-        Button addJar = new Button("Adicionar .jar próprio");
+        Button addJar = new Button(t("editor.addJar"));
         addJar.setOnAction(e -> chooseJars());
         VBox rightBox = new VBox(10, packTitle, modList, addJar);
         rightBox.setPadding(new Insets(12));
@@ -102,25 +141,30 @@ final class PackEditor {
         });
 
         SplitPane split = new SplitPane(leftBox, rightBox);
-        split.setDividerPositions(0.55);
+        split.setDividerPositions(0.58);
 
         // --- rodapé
-        Button export = new Button("Exportar .mrpack");
-        export.getStyleClass().add("play-small");
+        Button export = new Button(t("editor.export"));
+        export.getStyleClass().add("btn-fill");
         export.setOnAction(e -> export());
-        Button close = new Button("Fechar");
+        Button close = new Button(t("common.close"));
         close.setOnAction(e -> stage.close());
         status.getStyleClass().add("muted");
         status.setMinWidth(0);
-        HBox.setHgrow(status, Priority.ALWAYS);
-        HBox bottom = new HBox(10, status, includeConfig, export, close);
+        blockedLink.setVisible(false);
+        blockedLink.setManaged(false);
+        HBox statusBox = new HBox(6, status, blockedLink);
+        statusBox.setAlignment(Pos.CENTER_LEFT);
+        statusBox.setMinWidth(0);
+        HBox.setHgrow(statusBox, Priority.ALWAYS);
+        HBox bottom = new HBox(10, statusBox, includeConfig, export, close);
         bottom.setAlignment(Pos.CENTER_RIGHT);
         bottom.setPadding(new Insets(10, 12, 12, 12));
 
         BorderPane root = new BorderPane(split);
         root.getStyleClass().add("root-pane");
         root.setBottom(bottom);
-        Scene scene = new Scene(root, 1000, 640);
+        Scene scene = new Scene(root, 1060, 680);
         if (owner.getScene() != null) scene.getStylesheets().setAll(owner.getScene().getStylesheets());
         stage.setScene(scene);
     }
@@ -131,44 +175,62 @@ final class PackEditor {
         stage.showAndWait();
     }
 
+    private boolean curseforge() {
+        return cfBtn.isSelected();
+    }
+
     private void reload() {
         try {
             List<ModpackCreator.Entry> list = creator.load(profile).mods;
             mods.setAll(list);
             inPack.clear();
             for (ModpackCreator.Entry e : list) if (e.projectId != null) inPack.add(e.projectId);
-            packTitle.setText("No modpack (" + list.size() + ")");
-            refreshResults();
+            long cf = list.stream().filter(e -> ModpackCreator.CURSEFORGE.equals(e.source)).count();
+            packTitle.setText(t("editor.inPack", String.valueOf(list.size())) + (cf > 0 ? "  ·  " + t("editor.fromCf", String.valueOf(cf)) : ""));
+            results.setAll(List.copyOf(results)); // redesenha "Adicionar" / "No pack"
         } catch (Exception e) {
-            status.setText("Erro ao ler o pack: " + e.getMessage());
+            status.setText(t("common.error", e.getMessage()));
         }
-    }
-
-    private void refreshResults() {
-        List<ModrinthClient.Hit> copy = List.copyOf(results);
-        results.setAll(copy); // redesenha os botões "Adicionar" / "No pack"
     }
 
     private void search() {
         String q = query.getText();
-        status.setText(q.isBlank() ? "Mods mais baixados para " + profile.describe() + "…" : "Buscando \"" + q + "\"…");
+        boolean cf = curseforge();
+        int my = ++searchId;
+        hideLink();
+        if (cf && (cfKey.get() == null || cfKey.get().isBlank())) {
+            results.clear();
+            sourceNote.setText(t("editor.cf.needKey"));
+            status.setText(t("editor.cf.noKey"));
+            return;
+        }
+        sourceNote.setText(cf
+                ? t("editor.cf.note")
+                : t("editor.modrinth.note"));
+        status.setText(q.isBlank() ? t("editor.popular", profile.describe()) : t("editor.searching", q));
         background(() -> {
-            List<ModrinthClient.Hit> hits = creator.modrinth().search(q, profile.mcVersion, profile.loader);
+            List<ModpackCreator.Hit> hits = cf
+                    ? new CurseForgeClient(cfKey.get()).search(q, profile.mcVersion, profile.loader)
+                    : creator.modrinth().search(q, profile.mcVersion, profile.loader).stream()
+                    .map(h -> new ModpackCreator.Hit(ModpackCreator.MODRINTH, h.projectId(), h.title(), h.description(),
+                            h.iconUrl(), h.downloads(), h.author())).toList();
             Platform.runLater(() -> {
+                if (my != searchId) return;
                 results.setAll(hits);
-                status.setText(hits.size() + " resultado(s).");
+                status.setText(t("editor.results", String.valueOf(hits.size()), cf ? "CurseForge" : "Modrinth"));
             });
         });
     }
 
-    private void add(ModrinthClient.Hit hit) {
+    private void add(ModpackCreator.Hit hit) {
         if (busy) return;
         busy = true;
-        status.setText("Adicionando " + hit.title() + "…");
+        hideLink();
+        status.setText(t("editor.adding", hit.title()));
         Progress pr = new Progress() {
             @Override
-            public void update(String stage, double fraction) {
-                Platform.runLater(() -> status.setText(stage));
+            public void update(String stageText, double fraction) {
+                Platform.runLater(() -> status.setText(stageText));
             }
 
             @Override
@@ -176,33 +238,58 @@ final class PackEditor {
                 log.accept(line);
             }
         };
-        background(() -> {
+        Thread t = new Thread(() -> {
             try {
-                List<ModpackCreator.Entry> added = creator.addMod(profile, hit.projectId(), pr);
+                List<ModpackCreator.Entry> added = ModpackCreator.CURSEFORGE.equals(hit.source())
+                        ? creator.addCurseForge(profile, Long.parseLong(hit.id().substring(3)),
+                        new CurseForgeClient(cfKey.get()), pr)
+                        : creator.addMod(profile, hit.id(), pr);
                 long deps = added.stream().filter(e -> e.dependency).count();
                 Platform.runLater(() -> {
                     reload();
-                    status.setText(hit.title() + " adicionado" + (deps > 0 ? " + " + deps + " dependência(s)" : "") + ".");
+                    status.setText(deps > 0 ? t("editor.addedDeps", hit.title(), String.valueOf(deps)) : t("editor.added", hit.title()));
                 });
+            } catch (ModpackCreator.BlockedException e) {
+                Platform.runLater(() -> {
+                    status.setText(e.getMessage());
+                    showLink(t("editor.openDownloadPage"), e.link);
+                });
+            } catch (Exception e) {
+                Platform.runLater(() -> status.setText(t("common.error", e.getMessage())));
+                log.accept("Editor de modpack: " + e.getMessage());
             } finally {
                 busy = false;
             }
-        });
+        }, "peppa-pack-add");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void showLink(String text, String url) {
+        blockedLink.setText(text + " ↗");
+        blockedLink.setOnAction(e -> browse.accept(url));
+        blockedLink.setVisible(true);
+        blockedLink.setManaged(true);
+    }
+
+    private void hideLink() {
+        blockedLink.setVisible(false);
+        blockedLink.setManaged(false);
     }
 
     private void remove(ModpackCreator.Entry e) {
         try {
             creator.remove(profile, e);
             reload();
-            status.setText(e.title + " removido.");
+            status.setText(t("editor.removed", e.title));
         } catch (Exception ex) {
-            status.setText("Erro: " + ex.getMessage());
+            status.setText(t("common.error", ex.getMessage()));
         }
     }
 
     private void chooseJars() {
         FileChooser fc = new FileChooser();
-        fc.setTitle("Escolha os .jar");
+        fc.setTitle(t("editor.chooseJars"));
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Mods (.jar)", "*.jar"));
         List<File> files = fc.showOpenMultipleDialog(stage);
         if (files != null) addJars(files);
@@ -216,25 +303,25 @@ final class PackEditor {
                 creator.addLocalJar(profile, f.toPath());
                 n++;
             } catch (Exception e) {
-                status.setText("Erro com " + f.getName() + ": " + e.getMessage());
+                status.setText(t("common.error", f.getName() + ": " + e.getMessage()));
             }
         }
         reload();
-        if (n > 0) status.setText(n + " .jar adicionado(s).");
+        if (n > 0) status.setText(t("editor.jarsAdded", String.valueOf(n)));
     }
 
     private void export() {
         FileChooser fc = new FileChooser();
-        fc.setTitle("Salvar modpack");
+        fc.setTitle(t("editor.saveTitle"));
         fc.setInitialFileName(profile.name.replaceAll("[\\\\/:*?\"<>|]", "") + ".mrpack");
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Modrinth modpack (.mrpack)", "*.mrpack"));
         File f = fc.showSaveDialog(stage);
         if (f == null) return;
         boolean cfg = includeConfig.isSelected();
-        status.setText("Exportando…");
+        status.setText(t("editor.exporting"));
         background(() -> {
             creator.export(profile, f.toPath(), cfg);
-            Platform.runLater(() -> status.setText("Exportado: " + f));
+            Platform.runLater(() -> status.setText(t("editor.exported", f.toString())));
             log.accept("Modpack exportado: " + f);
         });
     }
@@ -248,12 +335,19 @@ final class PackEditor {
             try {
                 job.run();
             } catch (Exception e) {
-                Platform.runLater(() -> status.setText("Erro: " + e.getMessage()));
+                Platform.runLater(() -> status.setText(t("common.error", e.getMessage())));
                 log.accept("Editor de modpack: " + e.getMessage());
             }
         }, "peppa-pack-editor");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static ImageView icon(Image img, double size) {
+        ImageView v = new ImageView(img);
+        v.setFitWidth(size);
+        v.setFitHeight(size);
+        return v;
     }
 
     private StackPane icon(String url, double size) {
@@ -277,14 +371,14 @@ final class PackEditor {
     }
 
     private static String compact(long n) {
-        if (n >= 1_000_000) return String.format("%.1f mi", n / 1_000_000.0);
-        if (n >= 1_000) return String.format("%.0f mil", n / 1_000.0);
+        if (n >= 1_000_000) return String.format("%.1f M", n / 1_000_000.0);
+        if (n >= 1_000) return String.format("%.0f k", n / 1_000.0);
         return String.valueOf(n);
     }
 
-    private final class HitCell extends ListCell<ModrinthClient.Hit> {
+    private final class HitCell extends ListCell<ModpackCreator.Hit> {
         @Override
-        protected void updateItem(ModrinthClient.Hit h, boolean empty) {
+        protected void updateItem(ModpackCreator.Hit h, boolean empty) {
             super.updateItem(h, empty);
             if (empty || h == null) {
                 setGraphic(null);
@@ -296,15 +390,17 @@ final class PackEditor {
             Label desc = new Label(h.description());
             desc.setWrapText(true);
             desc.getStyleClass().add("muted");
-            Label meta = new Label("por " + h.author() + " · " + compact(h.downloads()) + " downloads");
-            meta.getStyleClass().add("muted");
+            Label meta = new Label(t("editor.meta", h.author(), compact(h.downloads())));
+            meta.getStyleClass().addAll("muted", "small");
             VBox text = new VBox(2, title, desc, meta);
             text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
-            Button add = new Button(inPack.contains(h.projectId()) ? "✓ No pack" : "Adicionar");
+            boolean has = inPack.contains(h.id());
+            Button add = new Button(has ? "✓ " + t("editor.inPackShort") : t("common.add"));
             add.setMinWidth(Region.USE_PREF_SIZE);
-            add.setDisable(inPack.contains(h.projectId()));
-            add.getStyleClass().add("play-small");
+            add.setDisable(has);
+            add.getStyleClass().add("btn-fill");
+            if (ModpackCreator.CURSEFORGE.equals(h.source())) add.getStyleClass().add("red");
             add.setOnAction(e -> add(h));
             HBox row = new HBox(10, icon(h.iconUrl(), 44), text, add);
             row.setAlignment(Pos.CENTER_LEFT);
@@ -325,15 +421,17 @@ final class PackEditor {
             }
             Label title = new Label(e.title);
             title.getStyleClass().add("pack-name");
-            String tag = e.local ? ".jar próprio" : e.dependency ? "dependência · " + e.versionNumber : e.versionNumber;
+            String from = e.local ? t("editor.ownJar") : ModpackCreator.CURSEFORGE.equals(e.source) ? "CurseForge" : "Modrinth";
+            String tag = e.local ? from : from + (e.dependency ? " · " + t("editor.dependency") : "") + " · " + e.versionNumber;
             Label info = new Label(tag);
-            info.getStyleClass().add("muted");
+            info.getStyleClass().addAll("muted", "small");
             VBox text = new VBox(2, title, info);
+            text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
-            Button del = new Button("Remover");
+            Button del = new Button(t("common.remove"));
+            del.getStyleClass().add("red");
             del.setMinWidth(Region.USE_PREF_SIZE);
             del.setOnAction(ev -> remove(e));
-            text.setMinWidth(0);
             HBox row = new HBox(10, icon(e.iconUrl, 32), text, del);
             row.setAlignment(Pos.CENTER_LEFT);
             fitToList(row, getListView());

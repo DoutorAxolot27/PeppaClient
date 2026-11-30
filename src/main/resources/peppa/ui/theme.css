@@ -104,6 +104,10 @@
 .row-card { -fx-background-color: rgba(255,255,255,0.035); -fx-background-radius: 12; -fx-padding: 10 12; }
 .row-card:hover { -fx-background-color: rgba(255,255,255,0.07); }
 .pack-name, .item-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -text; }
+.button.back-btn { -fx-background-color: rgba(255,255,255,0.06); -fx-border-color: rgba(255,255,255,0.14);
+    -fx-border-width: 1.5; -fx-background-radius: 20; -fx-border-radius: 20; -fx-font-size: 15px; -fx-font-weight: bold;
+    -fx-padding: 7 18; -fx-text-fill: -text; }
+.button.back-btn:hover { -fx-background-color: rgba(127,71,255,0.25); -fx-border-color: -purple; }
 .back-link { -fx-text-fill: -muted; -fx-cursor: hand; -fx-font-size: 13px; }
 .back-link:hover { -fx-text-fill: -text; }
 

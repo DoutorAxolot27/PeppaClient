@@ -40,6 +40,11 @@ public final class VersionResolver {
         return manifest;
     }
 
+    /** A última versão "release" do Minecraft. */
+    public String latestRelease() throws IOException {
+        return Json.str(Json.obj(manifest(), "latest"), "release");
+    }
+
     /** Versões "release" do Minecraft, da mais nova para a mais antiga. */
     public java.util.List<String> releases() throws IOException {
         java.util.List<String> out = new java.util.ArrayList<>();

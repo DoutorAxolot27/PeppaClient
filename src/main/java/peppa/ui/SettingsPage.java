@@ -22,10 +22,13 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import peppa.core.Account;
 import peppa.core.AppInfo;
+import peppa.core.I18n;
 import peppa.core.JavaFinder;
 import peppa.core.Profile;
 
 import java.io.File;
+
+import static peppa.core.I18n.t;
 
 /** config: contas, perfil (Java, memória, pasta), integrações, pasta de dados e log. */
 final class SettingsPage implements Page {
@@ -47,21 +50,32 @@ final class SettingsPage implements Page {
         }
     }
 
-    private static final JavaChoice BROWSE = new JavaChoice("Procurar java.exe…", "<browse>");
+    private final JavaChoice BROWSE = new JavaChoice(t("settings.java.browse"), "<browse>");
 
     SettingsPage(PeppaApp app) {
         this.app = app;
-        Label title = new Label("config");
-        title.getStyleClass().addAll("page-title", "blue");
-        Node head = app.pageHeader("config", "blue");
+        Node head = app.pageHeader(t("nav.config"), "blue");
+
+        // --- idioma
+        ComboBox<I18n.Lang> lang = new ComboBox<>();
+        lang.getItems().setAll(I18n.LANGS);
+        lang.getSelectionModel().select(I18n.current());
+        lang.setMaxWidth(Double.MAX_VALUE);
+        lang.valueProperty().addListener((o, a, b) -> {
+            if (b != null && b != a) app.changeLanguage(b.code());
+        });
+        Label langHint = new Label(t("settings.language.hint"));
+        langHint.setWrapText(true);
+        langHint.getStyleClass().addAll("muted", "small");
+        VBox langCard = card("🌐  " + t("settings.language"), lang, langHint);
 
         // --- contas
-        Button off = new Button("+ Conta offline");
+        Button off = new Button("+ " + t("settings.accounts.offline"));
         off.setOnAction(e -> app.addOfflineDialog());
-        Button msa = new Button("Entrar com Microsoft");
+        Button msa = new Button(t("msa.signIn"));
         msa.getStyleClass().add("msa");
         msa.setOnAction(e -> app.microsoftLogin());
-        VBox accCard = card("Contas", accounts, new HBox(10, off, msa));
+        VBox accCard = card(t("settings.accounts"), accounts, new HBox(10, off, msa));
 
         // --- perfil
         profileBox.setMaxWidth(Double.MAX_VALUE);
@@ -82,15 +96,15 @@ final class SettingsPage implements Page {
         });
         gameDir.getStyleClass().add("muted");
         gameDir.setMinWidth(0);
-        Button open = new Button("Abrir pasta");
+        Button open = new Button(t("common.openFolder"));
         open.setMinWidth(Region.USE_PREF_SIZE);
         open.setOnAction(e -> {
             Profile p = app.currentProfile();
             if (p != null) app.openPath(p.gameDir(app.dirs()));
         });
-        Button newP = new Button("+ Novo perfil");
+        Button newP = new Button("+ " + t("settings.profile.new"));
         newP.setOnAction(e -> app.newProfile());
-        Button delP = new Button("Remover perfil");
+        Button delP = new Button(t("settings.profile.remove"));
         delP.getStyleClass().add("red");
         delP.setOnAction(e -> {
             Profile p = app.currentProfile();
@@ -100,60 +114,59 @@ final class SettingsPage implements Page {
         delP.setMinWidth(Region.USE_PREF_SIZE);
         profileBox.setMinWidth(0);
         GridPane g = grid();
-        g.addRow(0, label("Versão"), new HBox(8, profileBox, newP, delP));
+        g.addRow(0, label(t("settings.profile.version")), new HBox(8, profileBox, newP, delP));
         HBox.setHgrow(profileBox, Priority.ALWAYS);
         g.addRow(1, label("Java"), javaBox);
-        g.addRow(2, label("Memória (MB)"), memory);
+        g.addRow(2, label(t("settings.profile.memory")), memory);
         HBox dirRow = new HBox(8, gameDir, open);
         dirRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(gameDir, Priority.ALWAYS);
-        g.addRow(3, label("Pasta do jogo"), dirRow);
-        VBox profCard = card("Perfil (" + "o mesmo escolhido em \"versões\")", g);
+        g.addRow(3, label(t("settings.profile.folder")), dirRow);
+        VBox profCard = card(t("settings.profile"), g);
 
         // --- integrações
-        clientId.setPromptText("ID do app no Azure (client ID)");
-        cfKey.setPromptText("Chave da API do CurseForge (console.curseforge.com)");
-        Button saveKeys = new Button("Salvar");
+        clientId.setPromptText(t("settings.integrations.clientId"));
+        cfKey.setPromptText(t("settings.integrations.cfKey"));
+        Button saveKeys = new Button(t("common.save"));
         saveKeys.getStyleClass().add("btn-fill");
         saveKeys.setOnAction(e -> {
             app.cfg.msaClientId = clientId.getText().isBlank() ? null : clientId.getText().trim();
             app.cfg.curseforgeApiKey = cfKey.getText().isBlank() ? null : cfKey.getText().trim();
             app.save();
-            app.status("Integrações salvas.");
+            app.status(t("settings.integrations.saved"));
         });
         GridPane gi = grid();
-        gi.addRow(0, label("Login Microsoft"), clientId);
+        gi.addRow(0, label(t("msa.title")), clientId);
         gi.addRow(1, label("CurseForge"), cfKey);
         gi.add(saveKeys, 1, 2);
-        Label keyHint = new Label("O login Microsoft só funciona depois que a Mojang aprovar o app. Sem a chave do "
-                + "CurseForge, os mods desses modpacks viram uma lista para baixar à mão.");
+        Label keyHint = new Label(t("settings.integrations.hint"));
         keyHint.setWrapText(true);
         keyHint.getStyleClass().addAll("muted", "small");
-        VBox intCard = card("Integrações", gi, keyHint);
+        VBox intCard = card(t("settings.integrations"), gi, keyHint);
 
         // --- launcher
         Label data = new Label(app.dirs().root.toString());
         data.getStyleClass().add("muted");
-        Button openData = new Button("Abrir");
+        Button openData = new Button(t("common.open"));
         openData.setOnAction(e -> app.openPath(app.dirs().root));
-        Button gh = new Button("Página no GitHub ↗");
+        Button gh = new Button(t("settings.github") + " ↗");
         gh.setOnAction(e -> app.browse(AppInfo.REPO_URL));
-        Label ver = new Label(AppInfo.NAME + " " + AppInfo.VERSION + " · feito por " + AppInfo.AUTHOR + " · " + AppInfo.STUDIO);
-        Label dataLabel = label("Pasta de dados");
+        Label ver = new Label(AppInfo.NAME + " " + AppInfo.VERSION + " · " + t("footer.madeBy", AppInfo.AUTHOR) + " · " + AppInfo.STUDIO);
+        Label dataLabel = label(t("settings.dataFolder"));
         dataLabel.setMinWidth(Region.USE_PREF_SIZE);
         openData.setMinWidth(Region.USE_PREF_SIZE);
         data.setMinWidth(0);
         HBox.setHgrow(data, Priority.ALWAYS);
         HBox dataRow = new HBox(10, dataLabel, data, openData);
         dataRow.setAlignment(Pos.CENTER_LEFT);
-        VBox launcherCard = card("Launcher", ver, dataRow, gh);
+        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, gh);
 
         // --- log
         app.logArea.setPrefRowCount(12);
-        VBox logCard = card("Log", app.logArea);
+        VBox logCard = card(t("settings.log"), app.logArea);
 
         VBox colL = new VBox(14, accCard, profCard);
-        VBox colR = new VBox(14, intCard, launcherCard);
+        VBox colR = new VBox(14, langCard, intCard, launcherCard);
         HBox cols = new HBox(18, colL, colR);
         HBox.setHgrow(colL, Priority.ALWAYS);
         HBox.setHgrow(colR, Priority.ALWAYS);
@@ -226,23 +239,23 @@ final class SettingsPage implements Page {
         accounts.getChildren().clear();
         Account cur = app.currentAccount();
         if (app.cfg.accounts.isEmpty()) {
-            Label l = new Label("Nenhuma conta ainda.");
+            Label l = new Label(t("settings.accounts.empty"));
             l.getStyleClass().add("muted");
             accounts.getChildren().add(l);
         }
         for (Account a : app.cfg.accounts) {
             ImageView head = new ImageView(SkinRenderer.head(SkinRenderer.placeholder(app.george()), 3));
-            Label n = new Label(a.username + (a == cur ? "   (em uso)" : ""));
+            Label n = new Label(a.username + (a == cur ? "   (" + t("settings.accounts.inUse") + ")" : ""));
             n.getStyleClass().add("item-title");
-            Label t = new Label(a.isMicrosoft() ? "original (Microsoft)" : "offline");
+            Label t = new Label(a.isMicrosoft() ? t("account.original") + " (Microsoft)" : t("account.offline"));
             t.getStyleClass().addAll("muted", "small");
             VBox text = new VBox(1, n, t);
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
-            Button use = new Button("Usar");
+            Button use = new Button(t("settings.accounts.use"));
             use.setDisable(a == cur);
             use.setOnAction(e -> app.selectAccount(a));
-            Button del = new Button("Remover");
+            Button del = new Button(t("common.remove"));
             del.getStyleClass().add("red");
             del.setOnAction(e -> app.removeAccount(a));
             HBox row = new HBox(10, head, text, gap, use, del);
@@ -259,8 +272,8 @@ final class SettingsPage implements Page {
 
     private void fillJava(Profile p) {
         int req = JavaFinder.guessRequired(p.mcVersion);
-        String auto = JavaFinder.pick(app.javas, req).map(j -> "Automático — Java " + j.major() + " (" + j.executable() + ")")
-                .orElse("Automático — Java " + req + " NÃO encontrado");
+        String auto = JavaFinder.pick(app.javas, req).map(j -> t("settings.java.auto", String.valueOf(j.major()), j.executable().toString()))
+                .orElse(t("settings.java.autoMissing", String.valueOf(req)));
         javaBox.getItems().clear();
         javaBox.getItems().add(new JavaChoice(auto, null));
         for (JavaFinder.JavaInstall j : app.javas) javaBox.getItems().add(new JavaChoice(j.toString(), j.executable().toString()));
@@ -268,7 +281,7 @@ final class SettingsPage implements Page {
         if (p.javaPath != null && !p.javaPath.isBlank()) {
             sel = javaBox.getItems().stream().filter(c -> p.javaPath.equals(c.path())).findFirst().orElse(null);
             if (sel == null) {
-                sel = new JavaChoice("Personalizado — " + p.javaPath, p.javaPath);
+                sel = new JavaChoice(t("settings.java.custom", p.javaPath), p.javaPath);
                 javaBox.getItems().add(sel);
             }
         }
@@ -281,7 +294,7 @@ final class SettingsPage implements Page {
         if (loading || p == null || now == null) return;
         if (now == BROWSE) {
             FileChooser fc = new FileChooser();
-            fc.setTitle("Escolha o java.exe para " + p.name);
+            fc.setTitle(t("settings.java.chooseTitle", p.name));
             fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Java", "java.exe", "javaw.exe", "java"));
             File f = fc.showOpenDialog(app.stage);
             if (f == null) {

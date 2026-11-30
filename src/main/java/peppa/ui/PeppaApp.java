@@ -41,6 +41,7 @@ import peppa.core.Config;
 import peppa.core.Dirs;
 import peppa.core.GameInstaller;
 import peppa.core.GameLauncher;
+import peppa.core.I18n;
 import peppa.core.JavaFinder;
 import peppa.core.MicrosoftAuth;
 import peppa.core.ModpackCreator;
@@ -62,6 +63,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import static peppa.core.I18n.t;
 
 /**
  * Janela principal no design do autor: fundo roxo-escuro com faixas azuis, os dois quadrados de modo
@@ -92,7 +95,7 @@ public final class PeppaApp extends Application {
     private final Label modeName = new Label();
     private final Region glow = new Region();
     private final Particles particles = new Particles();
-    private final Label status = new Label("Pronto");
+    private final Label status = new Label(t("status.ready"));
     private final ProgressBar progress = new ProgressBar(0);
     private final Button updatePill = new Button();
     final TextArea logArea = new TextArea();
@@ -120,6 +123,7 @@ public final class PeppaApp extends Application {
         news = new NewsClient(installer.downloader());
         javas = JavaFinder.discover(dirs);
         logArea.setEditable(false);
+        status.setText(t("status.ready"));
 
         pages.put("home", new HomePage(this));
         pages.put("amigos", new FriendsPage(this));
@@ -181,8 +185,8 @@ public final class PeppaApp extends Application {
         // centro: menu nas cores do design (vermelho, roxo, azul)
         HBox navRow = new HBox(12);
         navRow.setAlignment(Pos.CENTER);
-        String[][] items = {{"amigos", "amigos", "red"}, {"skins", "skins", "red"}, {"newz", "Newz", "purple"},
-                {"modpack", "modpack", "blue"}, {"config", "config", "blue"}};
+        String[][] items = {{"amigos", t("nav.friends"), "red"}, {"skins", t("nav.skins"), "red"},
+                {"newz", t("nav.news"), "purple"}, {"modpack", t("nav.modpack"), "blue"}, {"config", t("nav.config"), "blue"}};
         for (String[] it : items) {
             ToggleButton b = new ToggleButton(it[1]);
             b.getStyleClass().addAll("nav", it[2]);
@@ -197,8 +201,8 @@ public final class PeppaApp extends Application {
         });
 
         // direita: os dois quadrados do design viraram o seletor de modo
-        modeChip(peppaChip, "peppa", "Peppa", "Peppa Mode · PvP e servidores");
-        modeChip(georgeChip, "george", "George", "George Mode · mods e modpacks");
+        modeChip(peppaChip, "peppa", "Peppa", t("mode.peppa.desc"));
+        modeChip(georgeChip, "george", "George", t("mode.george.desc"));
         HBox modeSwitch = new HBox(peppaChip, georgeChip);
         modeSwitch.getStyleClass().add("mode-switch");
         modeSwitch.setMaxHeight(Region.USE_PREF_SIZE);
@@ -224,11 +228,11 @@ public final class PeppaApp extends Application {
     }
 
     private HBox footer() {
-        Label credits = new Label(AppInfo.NAME + " v" + AppInfo.VERSION + "  ·  feito por " + AppInfo.AUTHOR
+        Label credits = new Label(AppInfo.NAME + " v" + AppInfo.VERSION + "  ·  " + t("footer.madeBy", AppInfo.AUTHOR)
                 + "  ·  " + AppInfo.STUDIO);
         Hyperlink gh = new Hyperlink("GitHub");
         gh.setOnAction(e -> browse(AppInfo.REPO_URL));
-        Label legal = new Label("Não é afiliado à Mojang nem à Microsoft");
+        Label legal = new Label(t("footer.legal"));
         status.getStyleClass().add("status-text");
         status.setMinWidth(0);
         progress.setPrefWidth(160);
@@ -259,26 +263,44 @@ public final class PeppaApp extends Application {
         p.shown();
     }
 
-    /** Link "← início" usado no topo das páginas. */
-    Label backLink() {
-        Label l = new Label("← início  (Esc)");
-        l.getStyleClass().add("back-link");
-        l.setOnMouseClicked(e -> show("home"));
-        return l;
+    /** Botão "← Início" que fica em cima do título de cada página. */
+    Button backButton() {
+        Button b = new Button("←  " + t("nav.home"));
+        b.getStyleClass().add("back-btn");
+        b.setTooltip(new Tooltip(t("nav.home.tip")));
+        b.setOnAction(e -> show("home"));
+        return b;
     }
 
-    /** Cabeçalho padrão das páginas: título colorido, traço de destaque e "← início". */
+    /** Cabeçalho padrão das páginas: "← Início" em cima, título colorido e traço de destaque. */
     VBox pageHeader(String title, String color, Node... right) {
-        Label t = new Label(title);
-        t.getStyleClass().addAll("page-title", color);
+        Label tl = new Label(title);
+        tl.getStyleClass().addAll("page-title", color);
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox row = new HBox(16, t, backLink(), gap);
+        HBox row = new HBox(16, tl, gap);
         row.getChildren().addAll(right);
         row.setAlignment(Pos.CENTER_LEFT);
         Region accent = new Region();
         accent.getStyleClass().addAll("page-accent", color);
-        return new VBox(4, row, accent);
+        return new VBox(6, backButton(), row, accent);
+    }
+
+    /** Troca o idioma e reabre a janela já traduzida. */
+    void changeLanguage(String code) {
+        if (code.equals(cfg.language)) return;
+        cfg.language = code;
+        save();
+        I18n.set(code);
+        try {
+            // Remonta a interface na mesma janela: só o conteúdo troca, sem fechar e abrir.
+            particles.stop();
+            PeppaApp fresh = new PeppaApp();
+            fresh.start(stage);
+            fresh.show("config");
+        } catch (IOException e) {
+            alert(t("common.error.title"), e.getMessage());
+        }
     }
 
     void setMode(String mode, boolean persist) {
@@ -289,7 +311,7 @@ public final class PeppaApp extends Application {
         peppaChip.getStyleClass().remove("active");
         georgeChip.getStyleClass().remove("active");
         (peppa ? peppaChip : georgeChip).getStyleClass().add("active");
-        modeName.setText(peppa ? "Peppa Mode · PvP e servidores" : "George Mode · mods e modpacks");
+        modeName.setText(t(peppa ? "mode.peppa.desc" : "mode.george.desc"));
         logo.setImage(icon(peppa ? "peppa" : "george"));
         stage.getIcons().setAll(icon(peppa ? "peppa" : "george"));
         glow.setStyle("-fx-background-color: radial-gradient(center 50% 42%, radius 60%, "
@@ -342,11 +364,11 @@ public final class PeppaApp extends Application {
         Profile p = currentProfile();
         Account a = currentAccount();
         if (p == null) {
-            alert("Sem perfil", "Escolha uma versão em \"versões\".");
+            alert(t("play.noProfile.title"), t("play.noProfile.text"));
             return;
         }
         if (a == null) {
-            alert("Sem conta", "Clique no nome em cima do personagem para criar uma conta offline ou entrar com Microsoft.");
+            alert(t("play.noAccount.title"), t("play.noAccount.text"));
             return;
         }
         setBusy(true);
@@ -359,21 +381,22 @@ public final class PeppaApp extends Application {
                 GameLauncher.Launched l = launcher.launch(p, a, id, joinServer, pr, line -> {
                     log(line);
                     if (GameLauncher.isModLoadingError(line) && !warned.getAndSet(true)) {
-                        status("Atenção: erro ao carregar os mods (dependência faltando?). Veja o log em config.");
+                        status(t("play.modError"));
                     }
                 });
                 ui(() -> {
                     progressDone();
-                    status("Jogo aberto com Java " + l.java().major() + (joinServer == null ? "" : " · entrando em " + joinServer));
+                    status(t("play.opened", String.valueOf(l.java().major()))
+                            + (joinServer == null ? "" : "  ·  " + t("play.joining", joinServer)));
                 });
                 l.process().onExit().thenAccept(proc -> ui(() -> {
-                    status("Jogo fechado (código " + proc.exitValue() + "). Log: " + l.log().getFileName());
+                    status(t("play.closed", String.valueOf(proc.exitValue()), l.log().getFileName().toString()));
                     setBusy(false);
                 }));
             } catch (Exception e) {
                 log("ERRO: " + e.getMessage());
                 ui(() -> {
-                    status("Erro: " + e.getMessage());
+                    status(t("common.error", e.getMessage()));
                     progressDone();
                     setBusy(false);
                 });
@@ -391,12 +414,12 @@ public final class PeppaApp extends Application {
     void addOfflineDialog() {
         TextInputDialog d = new TextInputDialog();
         style(d);
-        d.setTitle("Conta offline");
-        d.setHeaderText("Nome do jogador (3 a 16 letras, números ou _)");
-        d.setContentText("Nome:");
+        d.setTitle(t("account.offline.title"));
+        d.setHeaderText(t("account.offline.header"));
+        d.setContentText(t("account.offline.name"));
         d.showAndWait().ifPresent(name -> {
             if (!Account.validName(name.trim())) {
-                alert("Nome inválido", "Use de 3 a 16 caracteres: letras, números ou _.");
+                alert(t("account.invalidName.title"), t("account.invalidName.text"));
                 return;
             }
             selectAccount(cfg.addOffline(name.trim()));
@@ -404,7 +427,7 @@ public final class PeppaApp extends Application {
     }
 
     void removeAccount(Account a) {
-        if (!confirm("Remover conta", "Remover \"" + a.username + "\" do launcher?")) return;
+        if (!confirm(t("account.remove.title"), t("account.remove.text", a.username))) return;
         cfg.accounts.remove(a);
         if (a.uuid.equals(cfg.selectedAccount)) cfg.selectedAccount = null;
         save();
@@ -415,8 +438,8 @@ public final class PeppaApp extends Application {
         if (cfg.msaClientId() == null || cfg.msaClientId().isBlank()) {
             TextInputDialog d = new TextInputDialog();
             style(d);
-            d.setTitle("Login Microsoft");
-            d.setHeaderText("Informe o ID do app (client ID) registrado no Azure");
+            d.setTitle(t("msa.title"));
+            d.setHeaderText(t("msa.clientId.header"));
             d.setContentText("Client ID:");
             var r = d.showAndWait();
             if (r.isEmpty() || r.get().isBlank()) return;
@@ -429,14 +452,14 @@ public final class PeppaApp extends Application {
         Stage dlg = new Stage();
         dlg.initOwner(stage);
         dlg.initModality(Modality.WINDOW_MODAL);
-        dlg.setTitle("Entrar com Microsoft");
-        Label msg = new Label("Pedindo um código à Microsoft…");
+        dlg.setTitle(t("msa.signIn"));
+        Label msg = new Label(t("msa.requesting"));
         msg.setWrapText(true);
         Label code = new Label("");
         code.setStyle("-fx-font-family: Consolas; -fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: #9466ff;");
-        Button open = new Button("Abrir navegador");
-        Button copy = new Button("Copiar código");
-        Button cancel = new Button("Cancelar");
+        Button open = new Button(t("msa.openBrowser"));
+        Button copy = new Button(t("msa.copyCode"));
+        Button cancel = new Button(t("common.cancel"));
         open.setDisable(true);
         copy.setDisable(true);
         cancel.setOnAction(e -> {
@@ -457,8 +480,7 @@ public final class PeppaApp extends Application {
             try {
                 MicrosoftAuth.DeviceCode dc = auth.start();
                 ui(() -> {
-                    msg.setText("1. Abra " + dc.verificationUri() + "\n2. Digite o código abaixo e entre com a conta "
-                            + "que tem o Minecraft.\nEsta janela fecha sozinha quando terminar.");
+                    msg.setText(t("msa.steps", dc.verificationUri()));
                     code.setText(dc.userCode());
                     open.setDisable(false);
                     copy.setDisable(false);
@@ -470,7 +492,7 @@ public final class PeppaApp extends Application {
                 cfg.save(dirs);
                 ui(() -> {
                     progressDone();
-                    status("Conta Microsoft adicionada: " + a.username);
+                    status(t("msa.added", a.username));
                     dlg.close();
                     refreshAll();
                 });
@@ -479,7 +501,7 @@ public final class PeppaApp extends Application {
                 log("Login Microsoft: " + e.getMessage());
                 ui(() -> {
                     progressDone();
-                    msg.setText("Não deu certo: " + e.getMessage());
+                    msg.setText(t("msa.failed", e.getMessage()));
                     code.setText("");
                 });
             }
@@ -490,7 +512,7 @@ public final class PeppaApp extends Application {
 
     void newProfile() {
         String def = george() ? "Fabric" : "Forge";
-        NewProfileDialog d = new NewProfileDialog(stage, installer, "Novo perfil", "Meu perfil", def);
+        NewProfileDialog d = new NewProfileDialog(stage, installer, t("profile.new.title"), t("profile.new.defaultName"), def);
         style(d);
         d.showAndWait().ifPresent(r -> {
             Profile p = new Profile();
@@ -503,13 +525,12 @@ public final class PeppaApp extends Application {
             p.maxMemoryMb = JavaFinder.guessRequired(r.mc()) >= 17 ? 4096 : 2048;
             cfg.profiles.add(p);
             selectProfile(p);
-            status("Perfil criado: " + p.name + " (" + p.describe() + ")");
+            status(t("profile.created", p.name, p.describe()));
         });
     }
 
     void removeProfile(Profile p) {
-        if (!confirm("Remover perfil", "Remover \"" + p.name + "\" da lista? A pasta do jogo (mundos e mods) "
-                + "continua no disco:\n" + p.gameDir(dirs))) return;
+        if (!confirm(t("profile.remove.title"), t("profile.remove.text", p.name, p.gameDir(dirs).toString()))) return;
         cfg.profiles.remove(p);
         cfg.lastProfileByMode.values().removeIf(p.id::equals);
         save();
@@ -518,10 +539,10 @@ public final class PeppaApp extends Application {
 
     void chooseModpack() {
         FileChooser fc = new FileChooser();
-        fc.setTitle("Escolha o modpack");
+        fc.setTitle(t("pack.choose"));
         fc.getExtensionFilters().addAll(
                 new FileChooser.ExtensionFilter("Modpacks (.zip, .mrpack)", "*.zip", "*.mrpack"),
-                new FileChooser.ExtensionFilter("Todos os arquivos", "*.*"));
+                new FileChooser.ExtensionFilter(t("common.allFiles"), "*.*"));
         File f = fc.showOpenDialog(stage);
         if (f != null) importModpack(f.toPath());
     }
@@ -534,14 +555,14 @@ public final class PeppaApp extends Application {
                 List<Profile> bases = cfg.profiles.stream().filter(p -> p.source == null).toList();
                 ChoiceDialog<Profile> d = new ChoiceDialog<>(bases.isEmpty() ? null : bases.get(bases.size() - 1), bases);
                 style(d);
-                d.setTitle("Zip sem manifesto");
-                d.setHeaderText("Este zip não diz a versão do jogo.\nEscolha o perfil que define versão e loader:");
+                d.setTitle(t("pack.zip.title"));
+                d.setHeaderText(t("pack.zip.header"));
                 var r = d.showAndWait();
                 if (r.isEmpty()) return;
                 base = r.get();
             }
         } catch (IOException e) {
-            alert("Arquivo inválido", "Não consegui ler o zip: " + e.getMessage());
+            alert(t("pack.invalid.title"), t("pack.invalid.text", e.getMessage()));
             return;
         }
         setBusy(true);
@@ -553,13 +574,13 @@ public final class PeppaApp extends Application {
                 ui(() -> {
                     progressDone();
                     setBusy(false);
-                    status("Modpack importado: " + r.profile().name + " (" + r.source().label + ")");
+                    status(t("pack.imported", r.profile().name, r.source().label));
                     if (!r.manual().isEmpty()) showManual(r);
                 });
             } catch (Exception e) {
                 log("ERRO ao importar: " + e.getMessage());
                 ui(() -> {
-                    status("Erro ao importar: " + e.getMessage());
+                    status(t("pack.importError", e.getMessage()));
                     progressDone();
                     setBusy(false);
                 });
@@ -577,34 +598,33 @@ public final class PeppaApp extends Application {
         ta.setPrefSize(620, 260);
         Alert a = new Alert(Alert.AlertType.INFORMATION, "", ButtonType.OK);
         style(a);
-        a.setTitle("Downloads manuais");
-        a.setHeaderText(r.manual().size() + " arquivo(s) precisam ser baixados por você.\n"
-                + "Coloque cada um na pasta indicada dentro da pasta do modpack.\n"
-                + "A lista também foi salva em DOWNLOADS-MANUAIS.txt.");
+        a.setTitle(t("pack.manual.title"));
+        a.setHeaderText(t("pack.manual.header", String.valueOf(r.manual().size())));
         a.getDialogPane().setContent(ta);
-        ButtonType open = new ButtonType("Abrir pasta");
+        ButtonType open = new ButtonType(t("common.openFolder"));
         a.getButtonTypes().add(open);
         a.showAndWait().filter(b -> b == open).ifPresent(b -> openPath(r.profile().gameDir(dirs)));
     }
 
     void createPack() {
-        NewProfileDialog d = new NewProfileDialog(stage, installer, "Criar meu modpack", "Meu modpack", "Forge");
+        NewProfileDialog d = new NewProfileDialog(stage, installer, t("pack.create"), t("pack.create.defaultName"), "Forge");
         style(d);
         d.showAndWait().ifPresent(r -> {
             try {
                 Profile p = creator.create(cfg, r.name(), r.mc(), r.loader(), r.loaderVersion());
                 if (george()) cfg.lastProfileByMode.put("george", p.id);
                 refreshAll();
-                status("Modpack criado: " + p.name + ". Agora adicione os mods.");
+                status(t("pack.created", p.name));
                 editPack(p);
             } catch (IOException e) {
-                alert("Não deu para criar", e.getMessage());
+                alert(t("pack.createError"), e.getMessage());
             }
         });
     }
 
     void editPack(Profile p) {
-        new PackEditor(stage, creator, p, icon("custom"), this::log).showAndWait();
+        new PackEditor(stage, creator, p, icon("custom"), icon("modrinth"), icon("curseforge"),
+                cfg::curseforgeKey, this::browse, this::log).showAndWait();
         refreshAll();
     }
 
@@ -618,7 +638,7 @@ public final class PeppaApp extends Application {
                 NewsClient.Release latest = rel.get(0);
                 if (AppInfo.isNewer(latest.tag(), AppInfo.VERSION)) {
                     ui(() -> {
-                        updatePill.setText("Nova versão " + latest.tag() + " ↗");
+                        updatePill.setText(t("update.available", latest.tag()) + " ↗");
                         updatePill.setOnAction(e -> browse(latest.url()));
                         updatePill.setVisible(true);
                         updatePill.setManaged(true);

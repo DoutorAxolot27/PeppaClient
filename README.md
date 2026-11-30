@@ -25,7 +25,12 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **New look (0.2.0):** dark purple theme, your character on a glowing pedestal (click to turn around), floating pixels in the mode's color.
 - **Friends** (with their skins) and **favorite servers** with live status, player count, ping and a **Join** button that opens the game straight into the server.
 - **Skins:** front and back preview, use your own `.png` or copy any player's skin by name.
-- **Newz:** Peppa Client releases and Minecraft news, plus an update notice when a new version is out.
+- **NewZ:** Peppa Client releases and Minecraft news, plus an update notice when a new version is out.
+- **Wardrobe:** keep as many skins as you want (your own `.png` or copied from a player) and wear one with a click.
+- **Modpack editor with Modrinth and CurseForge** (CurseForge needs your API key in config → Integrações).
+- **Base versions** in plain vanilla: 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 and the latest release, with **automatic Java download** when the right one is missing.
+- **3D character** with a pose of its own for each account (drag to turn it).
+- **6 languages:** Português, English, Español, Русский, 日本語 and 中文 (Settings → Language).
 
 ### Running
 
@@ -113,14 +118,20 @@ The **Novo perfil** (New profile) button in the Jogar (Play) tab creates a profi
 | `logs/launch-<date>-<profile>.log` | one log per attempt: Java used, full command and game output |
 | `logs/forge-install-*.log` | Forge installer output (modern installers) |
 
-### Default profiles
+### Base versions
 
 | Id | Version | Java |
 | --- | --- | --- |
-| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 | 8 (automatic) |
-| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 (automatic) |
+| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 (PvP) | 8 |
+| `v189` · `v1122` · `v1144` · `v1165` | 1.8.9 · 1.12.2 · 1.14.4 · 1.16.5 (Vanilla) | 8 |
+| `v1182` · `v1201` | 1.18.2 · 1.20.1 (Vanilla) | 17 |
+| `v1211` | 1.21.1 (Vanilla) | 21 |
+| `vlatest` | Latest Minecraft release (Vanilla) | 25 |
+| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 |
 
-The automatic Java comes from the version JSON's `javaVersion` field. The launcher looks in `JAVA_HOME`, `Program Files\Java`, Adoptium, Zulu, Microsoft, Corretto and similar folders, and prefers 64-bit. A profile can pin a specific `java.exe`, and that choice is saved.
+Base versions are plain vanilla Minecraft, with no mods. `vlatest` always follows the newest Minecraft release. If you remove a base version it won't come back on its own.
+
+The required Java comes from the version JSON's `javaVersion` field. The launcher looks in `JAVA_HOME`, `Program Files\Java`, Adoptium, Zulu, Microsoft, Corretto and similar folders, and prefers 64-bit. **If the right Java isn't installed, it downloads it automatically** from Eclipse Adoptium (Temurin), checks the SHA-256 and keeps it in `runtime\java-<version>` inside the data folder. A profile can pin a specific `java.exe`, and that choice is saved.
 
 ### Forge and the installClient error
 
@@ -154,7 +165,12 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Visual novo (0.2.0):** tema roxo-escuro, seu personagem num pedestal brilhante (clique para virar), pixels flutuando na cor do modo.
 - **Amigos** (com a skin de cada um) e **servidores favoritos** com status ao vivo, jogadores, ping e botão **Entrar** que abre o jogo já conectando no servidor.
 - **Skins:** frente e costas, usar um `.png` seu ou copiar a skin de qualquer jogador pelo nome.
-- **Newz:** versões do Peppa Client e notícias do Minecraft, com aviso quando sai versão nova.
+- **NewZ:** versões do Peppa Client e notícias do Minecraft, com aviso quando sai versão nova.
+- **Guarda-roupa:** guarde quantas skins quiser (um `.png` seu ou copiada de um jogador) e vista com um clique.
+- **Editor de modpack com Modrinth e CurseForge** (o CurseForge precisa da sua chave da API em config → Integrações).
+- **Versões base** em vanilla puro: 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 e a mais recente, com **download automático do Java** quando falta o certo.
+- **Personagem em 3D** com uma pose própria para cada conta (arraste para girar).
+- **6 idiomas:** Português, English, Español, Русский, 日本語 e 中文 (Configurações → Idioma).
 
 ### Rodar
 
@@ -242,14 +258,20 @@ O botão **Novo perfil**, na aba Jogar, cria um perfil de qualquer versão do Mi
 | `logs/launch-<data>-<perfil>.log` | um log por tentativa: Java usado, comando completo e saída do jogo |
 | `logs/forge-install-*.log` | saída do instalador do Forge (modo novo) |
 
-### Perfis padrão
+### Versões base
 
 | Id | Versão | Java |
 | --- | --- | --- |
-| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 | 8 (automático) |
-| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 (automático) |
+| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 (PvP) | 8 |
+| `v189` · `v1122` · `v1144` · `v1165` | 1.8.9 · 1.12.2 · 1.14.4 · 1.16.5 (Vanilla) | 8 |
+| `v1182` · `v1201` | 1.18.2 · 1.20.1 (Vanilla) | 17 |
+| `v1211` | 1.21.1 (Vanilla) | 21 |
+| `vlatest` | Versão mais recente do Minecraft (Vanilla) | 25 |
+| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 |
 
-O Java automático vem do campo `javaVersion` do JSON da versão. Ele procura em `JAVA_HOME`, `Program Files\Java`, Adoptium, Zulu, Microsoft, Corretto e afins, e prefere o de 64 bits. No perfil dá para fixar outro `java.exe`, e essa escolha fica salva.
+As versões base são o Minecraft vanilla puro, sem mods. `vlatest` sempre acompanha a versão mais nova do Minecraft. Se você remover uma versão base, ela não volta sozinha.
+
+O Java exigido vem do campo `javaVersion` do JSON da versão. Ele procura em `JAVA_HOME`, `Program Files\Java`, Adoptium, Zulu, Microsoft, Corretto e afins, e prefere o de 64 bits. **Se o Java certo não estiver instalado, o launcher baixa sozinho** do Eclipse Adoptium (Temurin), confere o SHA-256 e guarda em `runtime\java-<versão>` dentro da pasta de dados. No perfil dá para fixar outro `java.exe`, e essa escolha fica salva.
 
 ### Forge e o erro do installClient
 

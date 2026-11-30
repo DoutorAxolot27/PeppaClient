@@ -24,7 +24,7 @@ public final class FabricInstaller {
     /** loader = "fabric" ou "quilt". version pode ser "latest". */
     public String install(String loader, String mc, String version, Progress pr) throws IOException {
         if (version == null || version.isBlank() || "latest".equals(version)) version = latest(loader, mc);
-        pr.update("Instalando " + ("quilt".equals(loader) ? "Quilt " : "Fabric ") + version, -1);
+        pr.update(I18n.t("progress.installLoader", "quilt".equals(loader) ? "Quilt" : "Fabric", version), -1);
         JsonObject profile = Json.parse(downloader.fetchString(meta(loader) + mc + "/" + version + "/profile/json"));
         String id = Json.str(profile, "id");
         if (!Files.exists(dirs.versionJson(id))) Json.write(dirs.versionJson(id), profile);

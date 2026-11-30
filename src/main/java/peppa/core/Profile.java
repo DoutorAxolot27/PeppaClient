@@ -4,6 +4,11 @@ import java.nio.file.Path;
 
 /** Um perfil de jogo: versão, loader, Java e memória. As escolhas ficam salvas no config.json. */
 public final class Profile {
+    /** loaderVersion: usar a versão recomendada do loader para esta versão do jogo. */
+    public static final String RECOMMENDED = "recommended";
+    /** mcVersion: a última versão lançada do Minecraft. */
+    public static final String LATEST = "latest";
+
     public String id;
     public String name;
     public String mcVersion;
@@ -12,6 +17,10 @@ public final class Profile {
     /** Origem do modpack: "modrinth", "curseforge", "prism", "zip" ou vazio para perfil comum. */
     public String source;
     public String packVersion;
+    /** Mods do Modrinth instalados sozinhos (versões "Vanilla otimizado"): slugs, ex. "sodium". */
+    public java.util.List<String> autoMods;
+    /** Mostra como "Vanilla otimizado" em vez do nome do loader. */
+    public boolean optimized;
     public String loaderVersion;
     /** Caminho do java/java.exe escolhido. Vazio = automático pela versão do jogo. */
     public String javaPath;
@@ -54,8 +63,16 @@ public final class Profile {
         };
     }
 
+    public boolean isLatest() {
+        return LATEST.equalsIgnoreCase(mcVersion);
+    }
+
     public String describe() {
-        return hasLoader() ? mcVersion + " · " + loaderName() + " " + loaderVersion : mcVersion + " · Vanilla";
+        String mc = isLatest() ? I18n.t("profile.latest") : mcVersion;
+        if (optimized) return mc + " · " + I18n.t("profile.optimized");
+        if (!hasLoader()) return mc + " · Vanilla";
+        String lv = RECOMMENDED.equalsIgnoreCase(loaderVersion) ? "(" + I18n.t("profile.recommended") + ")" : loaderVersion;
+        return mc + " · " + loaderName() + " " + lv;
     }
 
     @Override

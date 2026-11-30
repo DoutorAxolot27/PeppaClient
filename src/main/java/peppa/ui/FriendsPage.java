@@ -21,6 +21,8 @@ import peppa.core.ServerPing;
 import java.io.ByteArrayInputStream;
 import java.nio.file.Path;
 
+import static peppa.core.I18n.t;
+
 /** Amigos (com o rosto da skin de cada um) e servidores favoritos com status ao vivo e "Entrar". */
 final class FriendsPage implements Page {
     private final PeppaApp app;
@@ -33,41 +35,38 @@ final class FriendsPage implements Page {
 
     FriendsPage(PeppaApp app) {
         this.app = app;
-        Label title = new Label("amigos");
-        title.getStyleClass().addAll("page-title", "red");
-
         // --- amigos
-        friendName.setPromptText("Nome do jogador");
+        friendName.setPromptText(t("friends.namePrompt"));
         friendName.setOnAction(e -> addFriend());
-        Button addF = new Button("Adicionar");
+        Button addF = new Button(t("common.add"));
         addF.getStyleClass().addAll("btn-fill", "red");
         addF.setOnAction(e -> addFriend());
         HBox.setHgrow(friendName, Priority.ALWAYS);
-        Label fHint = new Label("Sua lista de amigos com a skin de cada um. Para ver quem está online seria preciso "
-                + "um servidor próprio do Peppa Client, que ainda não existe.");
+        Label fHint = new Label(t("friends.hint"));
         fHint.setWrapText(true);
         fHint.getStyleClass().addAll("muted", "small");
         ScrollPane fScroll = new ScrollPane(friendList);
         fScroll.setFitToWidth(true);
         VBox.setVgrow(fScroll, Priority.ALWAYS);
-        VBox friends = card("Amigos", new HBox(8, friendName, addF), fHint, fScroll);
+        VBox friends = card(t("friends.title"), new HBox(8, friendName, addF), fHint, fScroll);
 
         // --- servidores
-        serverName.setPromptText("Nome (ex.: Meu servidor)");
-        serverAddr.setPromptText("Endereço (ex.: play.exemplo.com)");
+        serverName.setPromptText(t("servers.namePrompt"));
+        serverAddr.setPromptText(t("servers.addressPrompt"));
         serverAddr.setOnAction(e -> addServer());
-        Button addS = new Button("Adicionar");
+        Button addS = new Button(t("common.add"));
         addS.getStyleClass().addAll("btn-fill", "red");
         addS.setOnAction(e -> addServer());
-        Button refresh = new Button("Atualizar status");
+        Button refresh = new Button(t("servers.refresh"));
         refresh.setOnAction(e -> refreshServers());
         HBox.setHgrow(serverAddr, Priority.ALWAYS);
-        Label sHint = new Label("\"Entrar\" abre a versão escolhida em \"versões\" e já conecta no servidor.");
+        Label sHint = new Label(t("servers.hint"));
+        sHint.setWrapText(true);
         sHint.getStyleClass().addAll("muted", "small");
         ScrollPane sScroll = new ScrollPane(serverList);
         sScroll.setFitToWidth(true);
         VBox.setVgrow(sScroll, Priority.ALWAYS);
-        VBox servers = card("Servidores favoritos", new HBox(8, serverName, serverAddr, addS),
+        VBox servers = card(t("servers.title"), new HBox(8, serverName, serverAddr, addS),
                 new HBox(10, refresh, sHint), sScroll);
 
         HBox cols = new HBox(18, friends, servers);
@@ -77,7 +76,7 @@ final class FriendsPage implements Page {
         servers.setPrefWidth(640);
         VBox.setVgrow(cols, Priority.ALWAYS);
 
-        root.getChildren().addAll(app.pageHeader("amigos", "red"), cols);
+        root.getChildren().addAll(app.pageHeader(t("nav.friends"), "red"), cols);
         root.setPadding(new Insets(8, 60, 14, 60));
     }
 
@@ -110,7 +109,7 @@ final class FriendsPage implements Page {
     private void addFriend() {
         String n = friendName.getText().trim();
         if (!Account.validName(n)) {
-            app.alert("Nome inválido", "Nomes de jogador têm de 3 a 16 caracteres: letras, números ou _.");
+            app.alert(t("account.invalidName.title"), t("account.invalidName.text"));
             return;
         }
         if (app.cfg.friends.stream().noneMatch(f -> f.equalsIgnoreCase(n))) app.cfg.friends.add(n);
@@ -122,7 +121,7 @@ final class FriendsPage implements Page {
     private void renderFriends() {
         friendList.getChildren().clear();
         if (app.cfg.friends.isEmpty()) {
-            Label l = new Label("Nenhum amigo ainda.");
+            Label l = new Label(t("friends.empty"));
             l.getStyleClass().add("muted");
             friendList.getChildren().add(l);
         }
@@ -134,9 +133,9 @@ final class FriendsPage implements Page {
             n.getStyleClass().add("item-title");
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
-            Button copy = new Button("Copiar nome");
+            Button copy = new Button(t("friends.copyName"));
             copy.setOnAction(e -> app.copyText(f));
-            Button del = new Button("Remover");
+            Button del = new Button(t("common.remove"));
             del.getStyleClass().add("red");
             del.setOnAction(e -> {
                 app.cfg.friends.remove(f);
@@ -160,7 +159,7 @@ final class FriendsPage implements Page {
     private void addServer() {
         String addr = serverAddr.getText().trim();
         if (addr.isEmpty() || addr.contains(" ")) {
-            app.alert("Endereço inválido", "Digite o endereço do servidor, por exemplo play.exemplo.com ou 1.2.3.4:25565.");
+            app.alert(t("servers.invalid.title"), t("servers.invalid.text"));
             return;
         }
         String n = serverName.getText().isBlank() ? addr : serverName.getText().trim();
@@ -174,7 +173,7 @@ final class FriendsPage implements Page {
     private void refreshServers() {
         serverList.getChildren().clear();
         if (app.cfg.servers.isEmpty()) {
-            Label l = new Label("Nenhum servidor ainda. Adicione um acima.");
+            Label l = new Label(t("servers.empty"));
             l.getStyleClass().add("muted");
             serverList.getChildren().add(l);
         }
@@ -187,7 +186,7 @@ final class FriendsPage implements Page {
             n.getStyleClass().add("item-title");
             Label addr = new Label(s.address);
             addr.getStyleClass().addAll("muted", "small");
-            Label motd = new Label("verificando…");
+            Label motd = new Label(t("common.checking"));
             motd.getStyleClass().add("small");
             motd.setWrapText(true);
             motd.setMaxHeight(36);
@@ -200,11 +199,11 @@ final class FriendsPage implements Page {
             Label stats = new Label("");
             stats.getStyleClass().addAll("muted", "small");
             stats.setMinWidth(Region.USE_PREF_SIZE);
-            Button join = new Button("Entrar");
+            Button join = new Button(t("server.join"));
             join.getStyleClass().addAll("btn-fill", "red");
             join.setOnAction(e -> app.play(s.address));
-            Button copy = new Button("Copiar");
-            copy.setTooltip(new javafx.scene.control.Tooltip("Copiar o endereço " + s.address));
+            Button copy = new Button(t("common.copy"));
+            copy.setTooltip(new javafx.scene.control.Tooltip(t("servers.copyAddress", s.address)));
             copy.setOnAction(e -> app.copyText(s.address));
             Button del = new Button("✕");
             del.getStyleClass().add("red");
@@ -225,16 +224,17 @@ final class FriendsPage implements Page {
                 PeppaApp.ui(() -> {
                     dot.getStyleClass().setAll(st.online() ? "dot-on" : "dot-off");
                     if (st.online()) {
-                        motd.setText(st.motd().isBlank() ? "(sem mensagem)" : st.motd());
-                        stats.setText(st.players() + " / " + st.maxPlayers() + "\n" + st.pingMs() + " ms");
+                        motd.setText(st.motd().isBlank() ? t("servers.noMotd") : st.motd());
+                        stats.setText(t("servers.stats", String.valueOf(st.players()),
+                                String.valueOf(st.maxPlayers()), String.valueOf(st.pingMs())));
                         javafx.scene.control.Tooltip.install(stats, new javafx.scene.control.Tooltip(
-                                "Versão: " + st.version()));
+                                t("servers.version", st.version())));
                         if (fav != null && !fav.isError()) {
                             icon.setImage(fav);
                             icon.setOpacity(1);
                         }
                     } else {
-                        motd.setText("Offline ou fora do ar (" + st.error() + ")");
+                        motd.setText(t("servers.offline", String.valueOf(st.error())));
                         stats.setText("");
                     }
                 });

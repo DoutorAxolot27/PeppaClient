@@ -131,7 +131,7 @@ public final class ModpackImporter {
             tasks.add(new Downloader.Task(urls.get(0).getAsString(), target,
                     Json.str(Json.obj(f, "hashes"), "sha1"), Json.num(f, "fileSize", 0), fallbacks, false));
         }
-        downloader.downloadAll(tasks, pr, "Arquivos do modpack");
+        downloader.downloadAll(tasks, pr, I18n.t("progress.packFiles"));
         extractFolder(zip, "overrides/", gameDir);
         extractFolder(zip, "client-overrides/", gameDir);
         return finish(cfg, p, tasks.size(), List.of());
@@ -176,7 +176,7 @@ public final class ModpackImporter {
             return finish(cfg, p, 0, manual);
         }
 
-        pr.update("Consultando a API do CurseForge", -1);
+        pr.update(I18n.t("progress.cfApi"), -1);
         JsonArray fileIds = new JsonArray();
         JsonArray modIds = new JsonArray();
         for (long[] f : files) {
@@ -218,7 +218,7 @@ public final class ModpackImporter {
             tasks.add(new Downloader.Task(url, safeResolve(gameDir, folder + "/" + fileName), sha1,
                     Json.num(f, "fileLength", 0)));
         }
-        downloader.downloadAll(tasks, pr, "Mods do CurseForge");
+        downloader.downloadAll(tasks, pr, I18n.t("progress.cfMods"));
         return finish(cfg, p, tasks.size(), manual);
     }
 

@@ -39,27 +39,27 @@ import peppa.core.ServerPing;
 import java.nio.file.Path;
 import java.util.List;
 
+import static peppa.core.I18n.t;
+
 /**
  * Início: o personagem no centro com a nametag em cima (como no jogo), um pedestal brilhando na cor do modo,
  * o botão JOGAR e o seletor de versão. Nas laterais, servidores favoritos e novidades.
  */
 final class HomePage implements Page {
-    private static final int SCALE = 11;
 
     private final PeppaApp app;
     private final BorderPane root = new BorderPane();
-    private final ImageView character = new ImageView();
+    private static final double MODEL_H = 380;
+    private final SkinView3D model3d = new SkinView3D(320, MODEL_H);
     private final ImageView headIcon = new ImageView();
     private final Label name = new Label();
     private final Label type = new Label();
     private final Ellipse pedestal = new Ellipse(105, 20);
     private final Ellipse pedestalCore = new Ellipse(70, 11);
-    private final Button play = new Button("▶   JOGAR");
+    private final Button play = new Button("▶   " + t("home.play"));
     private final Button version = new Button();
     private final VBox servers = new VBox(10);
     private final VBox newsBox = new VBox(10);
-    private Image skin;
-    private boolean back;
     private String skinKey = "";
     private boolean newsLoaded;
 
@@ -77,31 +77,25 @@ final class HomePage implements Page {
         tag.getStyleClass().add("nametag");
         tag.setMaxWidth(Region.USE_PREF_SIZE);
         tag.setOnMouseClicked(e -> accountMenu().show(tag, Side.BOTTOM, 0, 6));
-        Tooltip.install(tag, new Tooltip("Trocar de conta"));
+        Tooltip.install(tag, new Tooltip(t("home.switchAccount")));
 
         // personagem no pedestal
-        character.setSmooth(false);
-        character.setPreserveRatio(true);
-        character.setOnMouseClicked(e -> spin());
-        character.setStyle("-fx-cursor: hand;");
-        Tooltip.install(character, new Tooltip("Clique para virar"));
+        Tooltip.install(model3d, new Tooltip(t("home.clickToTurn")));
         pedestalCore.setFill(Color.rgb(0, 0, 0, 0.38));
-        StackPane charBox = new StackPane(pedestal, pedestalCore, character);
+        StackPane charBox = new StackPane(pedestal, pedestalCore, model3d);
         StackPane.setAlignment(pedestal, Pos.BOTTOM_CENTER);
         StackPane.setAlignment(pedestalCore, Pos.BOTTOM_CENTER);
         StackPane.setMargin(pedestalCore, new Insets(0, 0, 4, 0));
-        StackPane.setAlignment(character, Pos.BOTTOM_CENTER);
-        StackPane.setMargin(character, new Insets(0, 0, 14, 0));
-        charBox.setMinHeight(32 * SCALE + 30);
-        idle();
+        StackPane.setAlignment(model3d, Pos.BOTTOM_CENTER);
+        charBox.setMinHeight(MODEL_H + 6);
 
         // jogar + versão
         play.getStyleClass().add("play");
         play.setOnAction(e -> app.play(null));
         version.getStyleClass().add("version-pill");
         version.setOnAction(e -> versionMenu().show(version, Side.TOP, 0, -8));
-        Tooltip.install(version, new Tooltip("Escolher a versão"));
-        Label caption = new Label("versão");
+        Tooltip.install(version, new Tooltip(t("home.chooseVersion")));
+        Label caption = new Label(t("home.version"));
         caption.getStyleClass().add("version-caption");
 
         VBox center = new VBox(10, tag, charBox, play, version, caption);
@@ -109,8 +103,8 @@ final class HomePage implements Page {
         VBox.setMargin(play, new Insets(6, 0, 2, 0));
         root.setCenter(center);
 
-        root.setLeft(side("Servidores favoritos", servers, "amigos", "ver todos →"));
-        root.setRight(side("Novidades", newsBox, "newz", "ver tudo →"));
+        root.setLeft(side(t("home.servers"), servers, "amigos", t("home.seeAll")));
+        root.setRight(side(t("home.news"), newsBox, "newz", t("home.seeAll")));
     }
 
     private VBox side(String title, VBox body, String page, String linkText) {
@@ -142,10 +136,10 @@ final class HomePage implements Page {
     @Override
     public void refresh() {
         Account a = app.currentAccount();
-        name.setText(a == null ? "criar conta" : a.username);
-        type.setText(a == null ? "▾" : (a.isMicrosoft() ? "original ▾" : "offline ▾"));
+        name.setText(a == null ? t("home.createAccount") : a.username);
+        type.setText(a == null ? "▾" : (a.isMicrosoft() ? t("account.original") : t("account.offline")) + " ▾");
         Profile p = app.currentProfile();
-        version.setText(p == null ? "Escolher versão  ▾" : p.name + "   ·   " + p.describe() + "   ▾");
+        version.setText(p == null ? t("home.chooseVersion") + "  ▾" : p.name + "   ·   " + p.describe() + "   ▾");
         version.setGraphic(p == null ? null : app.iconView(app.profileIcon(p), 18));
         play.setDisable(app.busy());
         Color c = app.george() ? Color.web("#3a46ff") : Color.web("#ff1654");
@@ -161,7 +155,9 @@ final class HomePage implements Page {
         String key = (a == null ? "" : a.uuid + "|" + a.skinPath) + "|" + app.cfg.mode;
         if (key.equals(skinKey)) return;
         skinKey = key;
-        setSkin(SkinRenderer.placeholder(app.george()));
+        // Pose fixa por pessoa: vem do UUID da conta.
+        long seed = a == null ? 0 : a.uuid.hashCode();
+        setSkin(SkinRenderer.placeholder(app.george()), seed);
         if (a == null) return;
         app.background("peppa-skin", () -> {
             Path p = app.skins.skinFor(a);
@@ -169,39 +165,14 @@ final class HomePage implements Page {
             Image img = new Image(p.toUri().toString());
             if (img.isError() || img.getWidth() != 64) return;
             PeppaApp.ui(() -> {
-                if (key.equals(skinKey)) setSkin(img);
+                if (key.equals(skinKey)) setSkin(img, seed);
             });
         });
     }
 
-    private void setSkin(Image img) {
-        skin = img;
-        character.setImage(SkinRenderer.body(img, back, SCALE));
+    private void setSkin(Image img, long seed) {
+        model3d.setSkin(img, seed);
         headIcon.setImage(SkinRenderer.head(img, 4));
-    }
-
-    /** Respiração: sobe e desce devagar sobre o pedestal. */
-    private void idle() {
-        TranslateTransition bob = new TranslateTransition(Duration.seconds(1.9), character);
-        bob.setFromY(-8);
-        bob.setToY(0);
-        bob.setAutoReverse(true);
-        bob.setCycleCount(Animation.INDEFINITE);
-        bob.setInterpolator(Interpolator.EASE_BOTH);
-        bob.play();
-    }
-
-    /** Clique: o personagem gira e mostra as costas (ou a frente). */
-    private void spin() {
-        ScaleTransition shrink = new ScaleTransition(Duration.millis(140), character);
-        shrink.setToX(0);
-        shrink.setOnFinished(e -> {
-            back = !back;
-            if (skin != null) character.setImage(SkinRenderer.body(skin, back, SCALE));
-        });
-        ScaleTransition grow = new ScaleTransition(Duration.millis(140), character);
-        grow.setToX(1);
-        new SequentialTransition(shrink, grow).play();
     }
 
     // ---------------------------------------------------------------- menus
@@ -216,9 +187,9 @@ final class HomePage implements Page {
             m.getItems().add(it);
         }
         m.getItems().add(new SeparatorMenuItem());
-        MenuItem add = new MenuItem("+  Nova versão / perfil…");
+        MenuItem add = new MenuItem("+  " + t("home.menu.newProfile"));
         add.setOnAction(e -> app.newProfile());
-        MenuItem manage = new MenuItem("⚙  Java, memória e pasta…");
+        MenuItem manage = new MenuItem("⚙  " + t("home.menu.profileSettings"));
         manage.setOnAction(e -> app.show("config"));
         m.getItems().addAll(add, manage);
         return m;
@@ -233,11 +204,11 @@ final class HomePage implements Page {
             m.getItems().add(it);
         }
         if (!app.cfg.accounts.isEmpty()) m.getItems().add(new SeparatorMenuItem());
-        MenuItem off = new MenuItem("+  Conta offline…");
+        MenuItem off = new MenuItem("+  " + t("home.menu.offline"));
         off.setOnAction(e -> app.addOfflineDialog());
-        MenuItem msa = new MenuItem("Entrar com Microsoft");
+        MenuItem msa = new MenuItem(t("msa.signIn"));
         msa.setOnAction(e -> app.microsoftLogin());
-        MenuItem manage = new MenuItem("⚙  Gerenciar contas…");
+        MenuItem manage = new MenuItem("⚙  " + t("home.menu.manageAccounts"));
         manage.setOnAction(e -> app.show("config"));
         m.getItems().addAll(off, msa, manage);
         return m;
@@ -249,7 +220,7 @@ final class HomePage implements Page {
         servers.getChildren().clear();
         List<Config.ServerEntry> list = app.cfg.servers;
         if (list.isEmpty()) {
-            Label l = new Label("Nenhum ainda. Adicione na página amigos.");
+            Label l = new Label(t("home.servers.empty"));
             l.getStyleClass().add("muted");
             l.setWrapText(true);
             servers.getChildren().add(l);
@@ -260,12 +231,12 @@ final class HomePage implements Page {
             dot.getStyleClass().add("dot-wait");
             Label n = new Label(s.name);
             n.getStyleClass().add("item-title");
-            Label info = new Label("verificando…");
+            Label info = new Label(t("common.checking"));
             info.getStyleClass().addAll("muted", "small");
             VBox text = new VBox(1, n, info);
             HBox.setHgrow(text, Priority.ALWAYS);
             text.setMinWidth(0);
-            Button join = new Button("Entrar");
+            Button join = new Button(t("server.join"));
             join.setMinWidth(Region.USE_PREF_SIZE);
             join.setOnAction(e -> app.play(s.address));
             HBox row = new HBox(10, dot, text, join);
@@ -275,7 +246,7 @@ final class HomePage implements Page {
                 ServerPing.Status st = ServerPing.ping(s.address);
                 PeppaApp.ui(() -> {
                     dot.getStyleClass().setAll(st.online() ? "dot-on" : "dot-off");
-                    info.setText(st.online() ? st.players() + " online · " + st.pingMs() + " ms" : "offline");
+                    info.setText(st.online() ? t("server.onlineShort", String.valueOf(st.players()), String.valueOf(st.pingMs())) : t("server.offline"));
                 });
             });
         }
@@ -283,7 +254,7 @@ final class HomePage implements Page {
 
     private void loadNews() {
         newsLoaded = true;
-        Label wait = new Label("Carregando…");
+        Label wait = new Label(t("common.loading"));
         wait.getStyleClass().add("muted");
         newsBox.getChildren().setAll(wait);
         app.background("peppa-news-home", () -> {
@@ -306,7 +277,7 @@ final class HomePage implements Page {
                 });
             } catch (Exception e) {
                 newsLoaded = false;
-                PeppaApp.ui(() -> wait.setText("Sem conexão com as notícias."));
+                PeppaApp.ui(() -> wait.setText(t("news.noConnection")));
             }
         });
     }

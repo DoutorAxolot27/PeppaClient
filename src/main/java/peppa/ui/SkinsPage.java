@@ -2,22 +2,38 @@ package peppa.ui;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import peppa.core.Account;
+import peppa.core.Config;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
-/** Skins: frente e costas da skin da conta, trocar por um .png, ou pegar a skin de outro jogador. */
+import static peppa.core.I18n.t;
+
+/**
+ * skins: o que você está vestindo agora (frente e costas) e o guarda-roupa,
+ * onde ficam guardadas as skins para trocar com um clique.
+ */
 final class SkinsPage implements Page {
     private static final int SCALE = 9;
 
@@ -27,74 +43,97 @@ final class SkinsPage implements Page {
     private final ImageView back = new ImageView();
     private final Label who = new Label();
     private final Label source = new Label();
+    private final FlowPane closet = new FlowPane(14, 14);
+    private final Label closetTitle = new Label();
     private final TextField search = new TextField();
-    private final ImageView previewFront = new ImageView();
-    private final ImageView previewBack = new ImageView();
-    private final Button useFound = new Button("Usar esta skin");
-    private final Label foundLabel = new Label();
-    private Path found;
+    private final Label searchStatus = new Label();
+    private Path currentFile;
 
     SkinsPage(PeppaApp app) {
         this.app = app;
-        Label title = new Label("skins");
-        title.getStyleClass().addAll("page-title", "red");
 
-        for (ImageView v : new ImageView[]{front, back, previewFront, previewBack}) v.setSmooth(false);
-        Label fl = new Label("frente");
-        Label bl = new Label("costas");
-        fl.getStyleClass().add("muted");
-        bl.getStyleClass().add("muted");
+        // --- vestindo agora
+        front.setSmooth(false);
+        back.setSmooth(false);
+        Label fl = new Label(t("skins.front"));
+        Label bl = new Label(t("skins.back"));
+        fl.getStyleClass().addAll("muted", "small");
+        bl.getStyleClass().addAll("muted", "small");
         VBox f = new VBox(6, front, fl);
         VBox b = new VBox(6, back, bl);
         f.setAlignment(Pos.BOTTOM_CENTER);
         b.setAlignment(Pos.BOTTOM_CENTER);
-        HBox views = new HBox(40, f, b);
+        HBox views = new HBox(28, f, b);
         views.setAlignment(Pos.CENTER);
-        who.getStyleClass().add("section-title");
-        source.getStyleClass().add("muted");
-        VBox current = new VBox(12, who, source, views);
-        current.setAlignment(Pos.TOP_CENTER);
-        current.getStyleClass().add("card");
-        HBox.setHgrow(current, Priority.ALWAYS);
+        views.setPadding(new Insets(8, 0, 8, 0));
 
-        // --- ações
-        Button choose = new Button("Escolher skin (.png)…");
-        choose.getStyleClass().addAll("btn-fill", "red");
-        choose.setOnAction(e -> choosePng());
-        Button reset = new Button("Voltar para a skin do nome");
+        Label nowTitle = new Label(t("skins.wearing"));
+        nowTitle.getStyleClass().add("section-title");
+        who.getStyleClass().add("item-title");
+        source.getStyleClass().addAll("muted", "small");
+        source.setWrapText(true);
+
+        Button keep = new Button(t("skins.keep"));
+        keep.getStyleClass().addAll("btn-fill", "red");
+        keep.setMaxWidth(Double.MAX_VALUE);
+        keep.setOnAction(e -> keepCurrent());
+        Button reset = new Button(t("skins.useOfficial"));
+        reset.setMaxWidth(Double.MAX_VALUE);
         reset.setOnAction(e -> resetSkin());
-        Label t1 = new Label("Sua skin");
-        t1.getStyleClass().add("section-title");
 
-        Label t2 = new Label("Skin de outro jogador");
-        t2.getStyleClass().add("section-title");
-        search.setPromptText("Nome do jogador");
-        search.setOnAction(e -> lookup());
-        Button go = new Button("Ver");
-        go.setOnAction(e -> lookup());
-        HBox.setHgrow(search, Priority.ALWAYS);
-        useFound.getStyleClass().add("btn-fill");
-        useFound.setDisable(true);
-        useFound.setOnAction(e -> useFound());
-        foundLabel.getStyleClass().add("muted");
-        HBox preview = new HBox(16, previewFront, previewBack);
-        preview.setAlignment(Pos.CENTER);
-        preview.setMinHeight(32 * 5);
-
-        Label hint = new Label("Contas originais usam no jogo a skin da conta Minecraft. Em contas offline, a skin "
-                + "escolhida aparece no launcher; dentro do jogo ela só aparece com um mod de skins (ex.: CustomSkinLoader).");
+        Label hint = new Label(t("skins.hint"));
         hint.setWrapText(true);
         hint.getStyleClass().addAll("muted", "small");
 
-        VBox actions = new VBox(12, t1, choose, reset, new Label(" "), t2, new HBox(8, search, go), foundLabel,
-                preview, useFound, hint);
-        actions.getStyleClass().add("card");
-        actions.setPrefWidth(400);
-        actions.setMinWidth(380);
+        Region grow = new Region();
+        VBox.setVgrow(grow, Priority.ALWAYS);
+        VBox now = new VBox(10, nowTitle, who, source, views, keep, reset, grow, hint);
+        now.getStyleClass().add("card");
+        now.setPrefWidth(400);
+        now.setMinWidth(380);
+        now.setMaxWidth(420);
 
-        HBox body = new HBox(18, current, actions);
+        // --- guarda-roupa
+        closetTitle.getStyleClass().add("section-title");
+        Button addPng = new Button("+ " + t("skins.addPng"));
+        addPng.getStyleClass().addAll("btn-fill");
+        addPng.setOnAction(e -> choosePng());
+        search.setPromptText(t("skins.copyPrompt"));
+        search.setOnAction(e -> copyFromPlayer());
+        HBox.setHgrow(search, Priority.ALWAYS);
+        Button go = new Button(t("skins.copyButton"));
+        go.setMinWidth(Region.USE_PREF_SIZE);
+        go.setOnAction(e -> copyFromPlayer());
+        searchStatus.getStyleClass().addAll("muted", "small");
+
+        ScrollPane scroll = new ScrollPane(closet);
+        scroll.setFitToWidth(true);
+        VBox.setVgrow(scroll, Priority.ALWAYS);
+        closet.setPadding(new Insets(4, 2, 4, 2));
+
+        Label dropHint = new Label(t("skins.dropHint"));
+        dropHint.getStyleClass().addAll("muted", "small");
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        HBox top = new HBox(12, closetTitle, gap, addPng);
+        top.setAlignment(Pos.CENTER_LEFT);
+        VBox wardrobe = new VBox(12, top, new HBox(8, search, go), searchStatus, scroll, dropHint);
+        wardrobe.getStyleClass().add("card");
+        HBox.setHgrow(wardrobe, Priority.ALWAYS);
+        wardrobe.setOnDragOver(e -> {
+            if (e.getDragboard().hasFiles()) e.acceptTransferModes(TransferMode.COPY);
+            e.consume();
+        });
+        wardrobe.setOnDragDropped(e -> {
+            List<File> files = e.getDragboard().getFiles();
+            if (files != null) for (File file : files) addPng(file, false);
+            e.setDropCompleted(true);
+            e.consume();
+        });
+
+        HBox body = new HBox(18, now, wardrobe);
         VBox.setVgrow(body, Priority.ALWAYS);
-        root.getChildren().addAll(app.pageHeader("skins", "red"), body);
+        root.getChildren().addAll(app.pageHeader(t("nav.skins"), "red"), body);
         root.setPadding(new Insets(8, 60, 14, 60));
     }
 
@@ -110,59 +149,179 @@ final class SkinsPage implements Page {
     @Override
     public void shown() {
         Account a = app.currentAccount();
-        who.setText(a == null ? "Sem conta" : a.username);
-        Image ph = SkinRenderer.placeholder(app.george());
-        show(ph, front, back, SCALE);
+        renderCloset();
+        currentFile = null;
+        who.setText(a == null ? t("skins.noAccount") : a.username);
+        render(SkinRenderer.placeholder(app.george()), front, back, SCALE);
         if (a == null) {
-            source.setText("Crie uma conta para escolher a skin.");
+            source.setText(t("skins.noAccount.hint"));
             return;
         }
         boolean custom = a.skinPath != null && !a.skinPath.isBlank();
-        source.setText(custom ? "Skin escolhida no launcher" : "Procurando a skin do nome \"" + a.username + "\"…");
+        String closetName = closetName(a.skinPath);
+        source.setText(custom ? (closetName != null ? t("skins.fromCloset", closetName) : t("skins.custom"))
+                : t("skins.searchingOfficial", a.username));
         app.background("peppa-skin-page", () -> {
             Path p = app.skins.skinFor(a);
             Image img = p == null ? null : new Image(p.toUri().toString());
             PeppaApp.ui(() -> {
                 if (img != null && !img.isError() && img.getWidth() == 64) {
-                    show(img, front, back, SCALE);
-                    if (!custom) source.setText("Skin do jogador \"" + a.username + "\" (Mojang)");
+                    currentFile = p;
+                    render(img, front, back, SCALE);
+                    if (!custom) source.setText(t("skins.official", a.username));
                 } else if (!custom) {
-                    source.setText("Nenhum jogador com esse nome: usando a skin do Peppa Client");
+                    source.setText(t("skins.noPlayer"));
                 }
             });
         });
     }
 
-    private static void show(Image skin, ImageView f, ImageView b, int scale) {
+    private String closetName(String file) {
+        if (file == null) return null;
+        return app.cfg.wardrobe.stream().filter(w -> file.equals(w.file)).map(w -> w.name).findFirst().orElse(null);
+    }
+
+    private static void render(Image skin, ImageView f, ImageView b, int scale) {
         f.setImage(SkinRenderer.body(skin, false, scale));
         b.setImage(SkinRenderer.body(skin, true, scale));
     }
 
-    private void choosePng() {
-        Account a = app.currentAccount();
-        if (a == null) return;
-        FileChooser fc = new FileChooser();
-        fc.setTitle("Escolha a skin (.png 64x64)");
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Skin (.png)", "*.png"));
-        File file = fc.showOpenDialog(app.stage);
-        if (file == null) return;
-        Image img = new Image(file.toURI().toString());
-        if (img.isError() || img.getWidth() != 64 || (img.getHeight() != 64 && img.getHeight() != 32)) {
-            app.alert("Skin inválida", "A skin precisa ser um .png de 64x64 (ou 64x32, formato antigo).");
+    // ---------------------------------------------------------------- guarda-roupa
+
+    private void renderCloset() {
+        List<Config.WardrobeItem> items = app.cfg.wardrobe;
+        closetTitle.setText(t("skins.closet") + (items.isEmpty() ? "" : "  (" + items.size() + ")"));
+        closet.getChildren().clear();
+        if (items.isEmpty()) {
+            Label l = new Label(t("skins.closet.empty"));
+            l.getStyleClass().add("muted");
+            l.setWrapText(true);
+            closet.getChildren().add(l);
             return;
         }
-        apply(a, file.toPath());
+        Account a = app.currentAccount();
+        for (Config.WardrobeItem it : items) {
+            boolean wearing = a != null && it.file != null && it.file.equals(a.skinPath);
+            ImageView thumb = new ImageView();
+            thumb.setSmooth(false);
+            Image img = new Image(Path.of(it.file).toUri().toString());
+            if (!img.isError() && img.getWidth() == 64) thumb.setImage(SkinRenderer.body(img, false, 4));
+            Label n = new Label(it.name);
+            n.getStyleClass().add("item-title");
+            n.setMaxWidth(130);
+            Button wear = new Button(wearing ? "✓ " + t("skins.wearingNow") : t("skins.wear"));
+            wear.getStyleClass().add(wearing ? "red" : "btn-fill");
+            wear.setDisable(wearing || a == null);
+            wear.setMinWidth(Region.USE_PREF_SIZE);
+            if (wearing) wear.setStyle("-fx-opacity: 1; -fx-text-fill: #ff4a7c;");
+            wear.setOnAction(e -> wear(it));
+            Button more = new Button("⋯");
+            more.setOnAction(e -> itemMenu(it).show(more, Side.BOTTOM, 0, 4));
+            HBox actions = new HBox(6, wear, more);
+            actions.setAlignment(Pos.CENTER);
+            VBox card = new VBox(8, thumb, n, actions);
+            card.setAlignment(Pos.CENTER);
+            card.getStyleClass().add("row-card");
+            card.setPrefWidth(150);
+            card.setMinHeight(230);
+            if (wearing) card.setStyle("-fx-border-color: #ff1654; -fx-border-width: 2; -fx-border-radius: 12;");
+            closet.getChildren().add(card);
+        }
     }
 
-    private void apply(Account a, Path png) {
+    private ContextMenu itemMenu(Config.WardrobeItem it) {
+        MenuItem rename = new MenuItem(t("skins.rename"));
+        rename.setOnAction(e -> {
+            TextInputDialog d = new TextInputDialog(it.name);
+            app.style(d);
+            d.setTitle(t("skins.rename.title"));
+            d.setHeaderText(t("skins.rename.header"));
+            d.setContentText(t("skins.rename.label"));
+            d.showAndWait().filter(s -> !s.isBlank()).ifPresent(s -> {
+                it.name = s.trim();
+                app.save();
+                shown();
+            });
+        });
+        MenuItem open = new MenuItem(t("skins.showFile"));
+        open.setOnAction(e -> app.openPath(Path.of(it.file).getParent()));
+        MenuItem del = new MenuItem(t("skins.removeFromCloset"));
+        del.setOnAction(e -> removeItem(it));
+        return new ContextMenu(rename, open, del);
+    }
+
+    private void wear(Config.WardrobeItem it) {
+        Account a = app.currentAccount();
+        if (a == null) return;
+        a.skinPath = it.file;
+        app.save();
+        app.status(t("skins.nowWearing", a.username, it.name));
+        app.refreshAll();
+        shown();
+    }
+
+    private void removeItem(Config.WardrobeItem it) {
+        if (!app.confirm(t("skins.removeFromCloset"), t("skins.remove.text", it.name))) return;
+        for (Account acc : app.cfg.accounts) if (it.file != null && it.file.equals(acc.skinPath)) acc.skinPath = null;
+        app.cfg.wardrobe.remove(it);
         try {
-            a.skinPath = app.skins.saveCustom(a, png).toString();
-            app.save();
-            app.status("Skin de " + a.username + " atualizada.");
-            app.refreshAll();
+            app.skins.deleteFromWardrobe(it);
+        } catch (Exception ignored) {
+        }
+        app.save();
+        app.refreshAll();
+        shown();
+    }
+
+    private Config.WardrobeItem store(Path png, String name) throws Exception {
+        Config.WardrobeItem it = app.skins.addToWardrobe(png, name);
+        app.cfg.wardrobe.add(it);
+        app.save();
+        return it;
+    }
+
+    // ---------------------------------------------------------------- adicionar
+
+    private void choosePng() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle(t("skins.choose.title"));
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("skins.choose.filter"), "*.png"));
+        File file = fc.showOpenDialog(app.stage);
+        if (file != null) addPng(file, true);
+    }
+
+    private void addPng(File file, boolean wearNow) {
+        if (!file.getName().toLowerCase().endsWith(".png")) return;
+        Image img = new Image(file.toURI().toString());
+        if (img.isError() || img.getWidth() != 64 || (img.getHeight() != 64 && img.getHeight() != 32)) {
+            app.alert(t("skins.notSkin.title"), t("skins.notSkin.text", file.getName()));
+            return;
+        }
+        try {
+            Config.WardrobeItem it = store(file.toPath(), file.getName().replaceAll("(?i)\\.png$", ""));
+            if (wearNow) wear(it);
+            else shown();
+        } catch (Exception e) {
+            app.alert(t("skins.saveError"), e.getMessage());
+        }
+    }
+
+    private void keepCurrent() {
+        Account a = app.currentAccount();
+        if (currentFile == null || a == null) {
+            app.alert(t("skins.nothing.title"), t("skins.nothing.text"));
+            return;
+        }
+        if (closetName(a.skinPath) != null) {
+            app.status(t("skins.alreadyInCloset"));
+            return;
+        }
+        try {
+            store(currentFile, t("skins.skinOf", a.username));
+            app.status(t("skins.kept"));
             shown();
         } catch (Exception e) {
-            app.alert("Não deu para salvar a skin", e.getMessage());
+            app.alert(t("skins.saveError"), e.getMessage());
         }
     }
 
@@ -171,38 +330,35 @@ final class SkinsPage implements Page {
         if (a == null) return;
         a.skinPath = null;
         app.save();
+        app.status(t("skins.backToOfficial", a.username));
         app.refreshAll();
         shown();
     }
 
-    private void lookup() {
+    private void copyFromPlayer() {
         String n = search.getText().trim();
         if (!Account.validName(n)) {
-            foundLabel.setText("Nome inválido.");
+            searchStatus.setText(t("account.invalidName.text"));
             return;
         }
-        foundLabel.setText("Procurando " + n + "…");
-        useFound.setDisable(true);
+        searchStatus.setText(t("skins.searching", n));
         app.background("peppa-skin-lookup", () -> {
             Path p = app.skins.byName(n);
-            Image img = p == null ? null : new Image(p.toUri().toString());
+            boolean ok = p != null && Files.exists(p);
             PeppaApp.ui(() -> {
-                if (img == null || img.isError() || img.getWidth() != 64) {
-                    foundLabel.setText("Não achei um jogador original chamado " + n + ".");
-                    previewFront.setImage(null);
-                    previewBack.setImage(null);
+                if (!ok) {
+                    searchStatus.setText(t("skins.playerNotFound", n));
                     return;
                 }
-                found = p;
-                foundLabel.setText("Skin de " + n);
-                show(img, previewFront, previewBack, 5);
-                useFound.setDisable(app.currentAccount() == null);
+                try {
+                    store(p, n);
+                    search.clear();
+                    searchStatus.setText(t("skins.copied", n));
+                    shown();
+                } catch (Exception e) {
+                    searchStatus.setText(t("skins.saveError") + ": " + e.getMessage());
+                }
             });
         });
-    }
-
-    private void useFound() {
-        Account a = app.currentAccount();
-        if (a != null && found != null) apply(a, found);
     }
 }

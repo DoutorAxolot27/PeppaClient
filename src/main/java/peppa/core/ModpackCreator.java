@@ -31,6 +31,22 @@ import java.util.zip.ZipOutputStream;
 public final class ModpackCreator {
     public static final String SOURCE = "custom";
     public static final String FILE = "peppa-pack.json";
+    public static final String MODRINTH = "modrinth";
+    public static final String CURSEFORGE = "curseforge";
+
+    /** Resultado de busca, venha do Modrinth ou do CurseForge (id do CurseForge = "cf:123"). */
+    public record Hit(String source, String id, String title, String description, String iconUrl, long downloads,
+                      String author) {}
+
+    /** O autor do mod não permite download fora do CurseForge: o usuário baixa pelo link. */
+    public static final class BlockedException extends IOException {
+        public final String link;
+
+        BlockedException(String title, String link) {
+            super("O autor de \"" + title + "\" só permite baixar pelo site do CurseForge.");
+            this.link = link;
+        }
+    }
 
     /** Um mod do pack. local = .jar adicionado do computador (vai dentro do .mrpack como override). */
     public static final class Entry {
@@ -46,6 +62,8 @@ public final class ModpackCreator {
         public String iconUrl;
         public boolean dependency;
         public boolean local;
+        /** "modrinth" (padrão, também para listas antigas) ou "curseforge". */
+        public String source;
 
         @Override
         public String toString() {
@@ -142,8 +160,9 @@ public final class ModpackCreator {
             have.add(v.projectId());
 
             ModrinthClient.Project proj = modrinth.project(v.projectId());
-            pr.update("Baixando " + proj.title(), -1);
+            pr.update(I18n.t("progress.downloading", proj.title()), -1);
             Entry e = new Entry();
+            e.source = MODRINTH;
             e.projectId = v.projectId();
             e.versionId = v.id();
             e.title = proj.title();
@@ -171,6 +190,66 @@ public final class ModpackCreator {
             }
         }
         save(p, pack);
+        return added;
+    }
+
+    /**
+     * Adiciona um mod do CurseForge (id numérico) e as dependências obrigatórias.
+     * Mods bloqueados para download por terceiros geram {@link BlockedException} com o link da página.
+     */
+    public List<Entry> addCurseForge(Profile p, long modId, CurseForgeClient cf, Progress pr) throws IOException {
+        Pack pack = load(p);
+        Set<String> have = new HashSet<>();
+        for (Entry e : pack.mods) if (e.projectId != null) have.add(e.projectId);
+        if (have.contains("cf:" + modId)) return List.of();
+
+        record Want(long modId, boolean dependency) {}
+        Deque<Want> queue = new ArrayDeque<>();
+        queue.add(new Want(modId, false));
+        List<Entry> added = new ArrayList<>();
+        try {
+            while (!queue.isEmpty()) {
+                Want w = queue.poll();
+                if (have.contains("cf:" + w.modId())) continue;
+                CurseForgeClient.CfMod mod = cf.mod(w.modId());
+                var found = cf.latest(w.modId(), p.mcVersion, p.loader);
+                if (found.isEmpty()) {
+                    if (!w.dependency()) throw new IOException("\"" + mod.name() + "\" não tem versão para "
+                            + p.mcVersion + " com " + p.loaderName() + " no CurseForge.");
+                    pr.log("[aviso] dependência " + mod.name() + " sem versão para " + p.describe());
+                    continue;
+                }
+                CurseForgeClient.CfFile f = found.get();
+                if (f.url() == null) {
+                    String link = mod.websiteUrl() == null ? "https://www.curseforge.com/projects/" + w.modId()
+                            : mod.websiteUrl() + "/files/" + f.fileId();
+                    if (!w.dependency()) throw new BlockedException(mod.name(), link);
+                    pr.log("[aviso] dependência " + mod.name() + " precisa ser baixada à mão: " + link);
+                    continue;
+                }
+                have.add("cf:" + w.modId());
+                pr.update(I18n.t("progress.downloading", mod.name()), -1);
+                Entry e = new Entry();
+                e.source = CURSEFORGE;
+                e.projectId = "cf:" + w.modId();
+                e.versionId = String.valueOf(f.fileId());
+                e.title = mod.name();
+                e.iconUrl = mod.iconUrl();
+                e.versionNumber = f.displayName();
+                e.fileName = f.fileName();
+                e.url = f.url();
+                e.sha1 = f.sha1();
+                e.size = f.size();
+                e.dependency = w.dependency();
+                downloader.download(new Downloader.Task(e.url, modPath(p, e), e.sha1, e.size));
+                pack.mods.add(e);
+                added.add(e);
+                pr.log("Adicionado (CurseForge): " + e.title + " " + e.versionNumber + (e.dependency ? " (dependência)" : ""));
+                for (long dep : f.requiredMods()) if (!have.contains("cf:" + dep)) queue.add(new Want(dep, true));
+            }
+        } finally {
+            if (!added.isEmpty()) save(p, pack);
+        }
         return added;
     }
 

@@ -21,22 +21,21 @@ import peppa.core.Profile;
 import java.io.File;
 import java.util.List;
 
+import static peppa.core.I18n.t;
+
 /** modpack: importar (Modrinth, CurseForge, Prism, zip), criar o seu, jogar, editar e remover. */
 final class PacksPage implements Page {
     private final PeppaApp app;
     private final VBox root = new VBox(14);
     private final ObservableList<Profile> packs = FXCollections.observableArrayList();
-    private final Button importBtn = new Button("Importar modpack (.zip / .mrpack)");
-    private final Button createBtn = new Button("Criar meu modpack");
+    private final Button importBtn = new Button(t("pack.import"));
+    private final Button createBtn = new Button(t("pack.create"));
 
     PacksPage(PeppaApp app) {
         this.app = app;
-        Label title = new Label("modpack");
-        title.getStyleClass().addAll("page-title", "blue");
-        Node head = app.pageHeader("modpack", "blue");
+        Node head = app.pageHeader(t("nav.modpack"), "blue");
 
-        Label hint = new Label("Importe um .zip ou .mrpack (ou arraste o arquivo para cá), ou monte o seu com mods do "
-                + "Modrinth. Cada modpack vira uma versão em \"versões\", com a própria pasta de mods.");
+        Label hint = new Label(t("pack.hint"));
         hint.setWrapText(true);
         hint.getStyleClass().add("muted");
 
@@ -46,7 +45,7 @@ final class PacksPage implements Page {
             l.setGraphicTextGap(8);
             formats.getChildren().add(l);
         }
-        Label mine = new Label("Meu modpack", app.iconView("custom", 24));
+        Label mine = new Label(t("pack.mine"), app.iconView("custom", 24));
         mine.setGraphicTextGap(8);
         formats.getChildren().add(mine);
 
@@ -58,7 +57,7 @@ final class PacksPage implements Page {
 
         ListView<Profile> list = new ListView<>(packs);
         list.setCellFactory(lv -> new PackCell());
-        list.setPlaceholder(new Label("Nenhum modpack ainda."));
+        list.setPlaceholder(new Label(t("pack.empty")));
         VBox.setVgrow(list, Priority.ALWAYS);
 
         VBox card = new VBox(14, hint, formats, new HBox(10, importBtn, createBtn), list);
@@ -101,17 +100,17 @@ final class PacksPage implements Page {
             }
             boolean custom = ModpackCreator.SOURCE.equals(p.source);
             ModpackImporter.Source s = ModpackImporter.Source.of(p.source);
-            String origin = custom ? "Meu modpack" : s == null ? "" : s.label;
+            String origin = custom ? t("pack.mine") : s == null ? "" : s.label;
             Label name = new Label(p.name);
             name.getStyleClass().add("pack-name");
             Label info = new Label((origin.isEmpty() ? "" : origin + " · ") + p.describe()
-                    + (p.packVersion == null ? "" : " · versão " + p.packVersion));
+                    + (p.packVersion == null ? "" : " · " + t("pack.version", p.packVersion)));
             info.getStyleClass().add("muted");
             VBox text = new VBox(2, name, info);
             text.setMinWidth(0);
             Region gap = new Region();
             HBox.setHgrow(gap, Priority.ALWAYS);
-            Button play = new Button("Jogar");
+            Button play = new Button(t("pack.play"));
             play.getStyleClass().add("btn-fill");
             play.setOnAction(e -> {
                 app.selectProfile(p);
@@ -120,13 +119,13 @@ final class PacksPage implements Page {
             });
             HBox row = new HBox(12, app.iconView(app.profileIcon(p), 42), text, gap, play);
             if (custom) {
-                Button edit = new Button("Editar mods");
+                Button edit = new Button(t("pack.edit"));
                 edit.setOnAction(e -> app.editPack(p));
                 row.getChildren().add(edit);
             }
-            Button folder = new Button("Pasta");
+            Button folder = new Button(t("common.folder"));
             folder.setOnAction(e -> app.openPath(p.gameDir(app.dirs())));
-            Button del = new Button("Remover");
+            Button del = new Button(t("common.remove"));
             del.getStyleClass().add("red");
             del.setOnAction(e -> app.removeProfile(p));
             row.getChildren().addAll(folder, del);

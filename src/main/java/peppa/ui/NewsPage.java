@@ -15,9 +15,12 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import peppa.core.AppInfo;
+import peppa.core.I18n;
 import peppa.core.NewsClient;
 
 import java.util.List;
+
+import static peppa.core.I18n.t;
 
 /** Newz: novidades do Peppa Client (versões no GitHub) e notícias do Minecraft: Java Edition. */
 final class NewsPage implements Page {
@@ -29,11 +32,9 @@ final class NewsPage implements Page {
 
     NewsPage(PeppaApp app) {
         this.app = app;
-        Label title = new Label("Newz");
-        title.getStyleClass().addAll("page-title", "purple");
-        Button reload = new Button("Atualizar");
+        Button reload = new Button(t("common.refresh"));
         reload.setOnAction(e -> load());
-        Node head = app.pageHeader("Newz", "purple", reload);
+        Node head = app.pageHeader(t("nav.news"), "purple", reload);
 
         Label pt = new Label("Peppa Client");
         pt.getStyleClass().add("section-title");
@@ -68,14 +69,14 @@ final class NewsPage implements Page {
 
     private void load() {
         loaded = true;
-        peppaBox.getChildren().setAll(muted("Buscando versões…"));
-        cards.getChildren().setAll(muted("Buscando notícias…"));
+        peppaBox.getChildren().setAll(muted(t("news.loadingReleases")));
+        cards.getChildren().setAll(muted(t("news.loadingNews")));
         app.background("peppa-releases", () -> {
             try {
                 List<NewsClient.Release> rel = app.news.releases();
                 PeppaApp.ui(() -> showReleases(rel));
             } catch (Exception e) {
-                PeppaApp.ui(() -> peppaBox.getChildren().setAll(muted("Sem conexão com o GitHub agora.")));
+                PeppaApp.ui(() -> peppaBox.getChildren().setAll(muted(t("news.noGithub"))));
             }
         });
         app.background("peppa-news", () -> {
@@ -84,19 +85,20 @@ final class NewsPage implements Page {
                 PeppaApp.ui(() -> showNews(list));
             } catch (Exception e) {
                 loaded = false;
-                PeppaApp.ui(() -> cards.getChildren().setAll(muted("Sem conexão com as notícias da Mojang agora.")));
+                PeppaApp.ui(() -> cards.getChildren().setAll(muted(t("news.noConnection"))));
             }
         });
     }
 
     private void showReleases(List<NewsClient.Release> rel) {
         peppaBox.getChildren().clear();
-        Label cur = new Label("Você está na versão " + AppInfo.VERSION + ".");
+        Label cur = new Label(t("news.currentVersion", AppInfo.VERSION));
+        cur.getStyleClass().add("muted");
         if (!rel.isEmpty() && AppInfo.isNewer(rel.get(0).tag(), AppInfo.VERSION)) {
-            Button get = new Button("Baixar " + rel.get(0).tag());
+            Button get = new Button(t("news.download", rel.get(0).tag()));
             get.getStyleClass().add("btn-fill");
             get.setOnAction(e -> app.browse(rel.get(0).url()));
-            Label nw = new Label("Tem versão nova!");
+            Label nw = new Label(t("news.newVersion"));
             nw.setStyle("-fx-text-fill: #35e07a; -fx-font-weight: bold;");
             HBox row = new HBox(12, cur, nw, get);
             row.setAlignment(Pos.CENTER_LEFT);
@@ -105,20 +107,43 @@ final class NewsPage implements Page {
             peppaBox.getChildren().add(new HBox(cur));
         }
         for (NewsClient.Release r : rel.subList(0, Math.min(3, rel.size()))) {
-            Label t = new Label((r.name() == null || r.name().isBlank() ? r.tag() : r.name()) + "   ·   " + r.date());
-            t.getStyleClass().add("item-title");
-            String body = r.body() == null ? "" : r.body().replaceAll("[#*`>]", "").replaceAll("\\r", "")
-                    .replaceAll("[\\x{1F1E6}-\\x{1F1FF}]", "").replaceAll("(?m)^\\s+", "").trim();
-            if (body.length() > 360) body = body.substring(0, 360) + "…";
-            Label b = new Label(body);
+            Label tl = new Label((r.name() == null || r.name().isBlank() ? r.tag() : r.name()) + "   ·   " + r.date());
+            tl.getStyleClass().add("item-title");
+            Label b = new Label(releaseText(r.body()));
             b.setWrapText(true);
             b.getStyleClass().add("muted");
-            Button open = new Button("Ver no GitHub ↗");
+            Button open = new Button(t("news.openGithub") + " ↗");
             open.setOnAction(e -> app.browse(r.url()));
-            VBox item = new VBox(4, t, b, open);
+            VBox item = new VBox(6, tl, b, open);
             item.setPadding(new Insets(6, 0, 6, 0));
             peppaBox.getChildren().add(item);
         }
+    }
+
+    /**
+     * As notas das versões vêm em dois blocos ("## 🇺🇸 English" e "## 🇧🇷 Português").
+     * Mostra só o bloco do idioma da interface (português para pt-BR, inglês para os outros),
+     * sem os símbolos do markdown e com as listas em "•".
+     */
+    static String releaseText(String body) {
+        if (body == null || body.isBlank()) return "";
+        String text = body.replace("\r", "");
+        String[] sections = text.split("(?m)^##\\s+");
+        String chosen = null;
+        for (String s : sections) {
+            String head = s.lines().findFirst().orElse("").toLowerCase();
+            boolean pt = head.contains("portugu");
+            boolean en = head.contains("english");
+            if (I18n.portuguese() ? pt : en) chosen = s.substring(s.indexOf('\n') + 1);
+        }
+        if (chosen == null) chosen = text;
+        String clean = chosen
+                .replaceAll("[\\x{1F1E6}-\\x{1F1FF}]", "")
+                .replaceAll("\\*\\*|`|^#+\\s*", "")
+                .replaceAll("(?m)^\\s*[-*]\\s+", "•  ")
+                .replaceAll("\n{3,}", "\n\n")
+                .trim();
+        return clean.length() > 700 ? clean.substring(0, 700).trim() + "…" : clean;
     }
 
     private void showNews(List<NewsClient.News> list) {
@@ -141,7 +166,7 @@ final class NewsPage implements Page {
             Label txt = new Label(n.text());
             txt.setWrapText(true);
             txt.getStyleClass().add("muted");
-            Button more = new Button("Ler mais ↗");
+            Button more = new Button(t("news.readMore") + " ↗");
             more.setDisable(n.link() == null);
             more.setOnAction(e -> app.browse(n.link()));
             VBox card = new VBox(8, img, tag, t, txt, more);
@@ -150,7 +175,7 @@ final class NewsPage implements Page {
             card.setMaxWidth(330);
             cards.getChildren().add(card);
         }
-        if (list.isEmpty()) cards.getChildren().add(muted("Nenhuma notícia agora."));
+        if (list.isEmpty()) cards.getChildren().add(muted(t("news.empty")));
     }
 
     private static Label muted(String s) {

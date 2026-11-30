@@ -37,24 +37,38 @@ public final class GameInstaller {
         return downloader;
     }
 
+    /** Versão real do Minecraft do perfil ("latest" vira a última versão lançada). */
+    public String resolveMc(Profile p) throws IOException {
+        return p.isLatest() ? resolver.latestRelease() : p.mcVersion;
+    }
+
     public String ensureInstalled(Profile p, Progress pr) throws IOException {
-        pr.update("Verificando Minecraft " + p.mcVersion, -1);
-        resolver.ensureVanillaJson(p.mcVersion);
-        installFiles(p.mcVersion, pr);
-        if (!p.hasLoader()) return p.mcVersion;
+        String mc = resolveMc(p);
+        pr.update(I18n.t("progress.checking", mc), -1);
+        resolver.ensureVanillaJson(mc);
+        installFiles(mc, pr);
+        if (!p.hasLoader()) return mc;
 
         String loader = p.loader.toLowerCase();
+        String lv = p.loaderVersion;
+        if (Profile.RECOMMENDED.equalsIgnoreCase(lv) || "latest".equalsIgnoreCase(lv)) {
+            pr.update(I18n.t("dialog.searchingRecommended", p.loaderName()), -1);
+            lv = LoaderVersions.recommended(downloader, loader, mc);
+            pr.log(p.loaderName() + " recomendado para " + mc + ": " + lv);
+        }
+        String loaderVersion = lv;
         String id = switch (loader) {
             case "forge", "neoforge" -> {
                 Path java = JavaFinder.pick(JavaFinder.discover(dirs), 17)
                         .map(JavaFinder.JavaInstall::executable)
                         .orElse(Path.of(System.getProperty("java.home"), "bin", OS.javaExecutable()));
-                yield forge.install(loader, p.mcVersion, p.loaderVersion, java, pr);
+                yield forge.install(loader, mc, loaderVersion, java, pr);
             }
-            case "fabric", "quilt" -> fabric.install(loader, p.mcVersion, p.loaderVersion, pr);
+            case "fabric", "quilt" -> fabric.install(loader, mc, loaderVersion, pr);
             default -> throw new IOException("Loader não suportado: " + p.loader);
         };
         installFiles(id, pr);
+        AutoMods.ensure(p, mc, loader, dirs, downloader, new ModrinthClient(), pr);
         return id;
     }
 
@@ -71,7 +85,7 @@ public final class GameInstaller {
                 tasks.add(l.task());
             }
         }
-        downloader.downloadAll(tasks, pr, "Bibliotecas de " + id);
+        downloader.downloadAll(tasks, pr, I18n.t("progress.libraries", id));
         if (!missingGenerated.isEmpty()) {
             Files.deleteIfExists(dirs.version(id).resolve(".peppa-installed"));
             throw new IOException("Arquivos do Forge ausentes (reinstale o perfil): " + missingGenerated);
@@ -91,7 +105,7 @@ public final class GameInstaller {
         JsonObject client = Json.obj(Json.obj(v, "downloads"), "client");
         if (vanillaId == null || client == null) throw new IOException("Versão " + id + " sem client.jar");
         Path vanillaJar = dirs.version(vanillaId).resolve(vanillaId + ".jar");
-        pr.update("Baixando Minecraft " + vanillaId, -1);
+        pr.update(I18n.t("progress.downloadMc", vanillaId), -1);
         downloader.download(new Downloader.Task(Json.str(client, "url"), vanillaJar, Json.str(client, "sha1"),
                 Json.num(client, "size", 0)));
         Path target = clientJar(v, id);
@@ -118,7 +132,7 @@ public final class GameInstaller {
             tasks.add(new Downloader.Task(RESOURCES + rel, dirs.assets().resolve("objects").resolve(rel), hash,
                     Json.num(o, "size", 0)));
         }
-        downloader.downloadAll(tasks, pr, "Assets " + indexId);
+        downloader.downloadAll(tasks, pr, I18n.t("progress.assets", indexId));
     }
 
     /** Pasta de assets "virtual" usada por versões muito antigas (pré-1.7.3). */
