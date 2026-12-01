@@ -48,6 +48,8 @@ import peppa.core.ModpackCreator;
 import peppa.core.ModpackImporter;
 import peppa.core.ModrinthClient;
 import peppa.core.NewsClient;
+import peppa.core.ApsoCloud;
+import peppa.core.OptiFine;
 import peppa.core.Profile;
 import peppa.core.Progress;
 import peppa.core.SkinService;
@@ -80,6 +82,8 @@ public final class PeppaApp extends Application {
     ModpackCreator creator;
     SkinService skins;
     NewsClient news;
+    /** Conta APSO (Supabase): amigos e status online. */
+    final peppa.core.ApsoCloud cloud = new peppa.core.ApsoCloud();
     List<JavaFinder.JavaInstall> javas;
     Stage stage;
     Scene scene;
@@ -130,6 +134,7 @@ public final class PeppaApp extends Application {
         creator = new ModpackCreator(dirs, installer.downloader(), new ModrinthClient());
         skins = new SkinService(dirs);
         news = new NewsClient(installer.downloader());
+        startApsoHeartbeat();
         javas = JavaFinder.discover(dirs);
         logArea.setEditable(false);
         status.setText(t("status.ready"));
@@ -276,6 +281,8 @@ public final class PeppaApp extends Application {
     void show(String name) {
         Page p = pages.get(name);
         if (p == null) return;
+        Page before = pages.get(current);
+        if (before != null && before != p) before.hidden();
         current = name;
         ToggleButton b = navButtons.get(name);
         if (b == null) nav.selectToggle(null);
@@ -503,6 +510,13 @@ public final class PeppaApp extends Application {
                     status(t("play.closed", String.valueOf(proc.exitValue()), l.log().getFileName().toString()));
                     setBusy(false);
                 }));
+            } catch (OptiFine.MissingException e) {
+                // OptiFine ligado, mas o .jar dessa versão ainda não foi importado
+                ui(() -> {
+                    progressDone();
+                    setBusy(false);
+                    askOptiFine(e.mc, joinServer, p);
+                });
             } catch (Exception e) {
                 log("ERRO: " + e.getMessage());
                 ui(() -> {
@@ -511,6 +525,113 @@ public final class PeppaApp extends Application {
                     setBusy(false);
                 });
             }
+        });
+    }
+
+    /**
+     * Falta o OptiFine da versão: abre o site oficial para baixar e pede o arquivo.
+     * Também dá para jogar sem OptiFine desta vez (ou desligar).
+     */
+    private void askOptiFine(String mc, String joinServer, Profile p) {
+        // Já está na pasta Downloads (baixado antes)? Usa direto, sem perguntar nada.
+        var already = OptiFine.findDownloaded(OptiFine.downloadsFolder(), mc);
+        if (already.isPresent()) {
+            importOptiFineAndPlay(already.get(), mc, joinServer, p);
+            return;
+        }
+        ButtonType download = new ButtonType(t("optifine.download"));
+        ButtonType choose = new ButtonType(t("optifine.choose"));
+        ButtonType without = new ButtonType(t("optifine.playWithout"));
+        Alert a = new Alert(Alert.AlertType.INFORMATION, t("optifine.missing.text", mc), download, choose, without, ButtonType.CANCEL);
+        a.setTitle("OptiFine");
+        a.setHeaderText(t("optifine.missing.header", mc));
+        style(a);
+        ((Button) a.getDialogPane().lookupButton(download)).setDefaultButton(true);
+        var r = a.showAndWait();
+        if (r.isEmpty() || r.get() == ButtonType.CANCEL) return;
+        if (r.get() == download) {
+            downloadOptiFine(mc, joinServer, p);
+            return;
+        }
+        if (r.get() == without) {
+            p.optifine = false;
+            save();
+            refreshAll();
+            play(joinServer, p);
+            return;
+        }
+        if (r.get() == choose) {
+            FileChooser fc = new FileChooser();
+            fc.setTitle(t("optifine.choose"));
+            fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("OptiFine (.jar)", "*.jar"));
+            File home = new File(System.getProperty("user.home"), "Downloads");
+            if (home.isDirectory()) fc.setInitialDirectory(home);
+            File f = fc.showOpenDialog(stage);
+            if (f == null) return;
+            importOptiFineAndPlay(f.toPath(), mc, joinServer, p);
+        }
+    }
+
+    private void importOptiFineAndPlay(java.nio.file.Path file, String mc, String joinServer, Profile p) {
+        try {
+            OptiFine.Jar j = OptiFine.importJar(dirs, file);
+            if (!j.mc().equals(mc)) {
+                alert("OptiFine", t("optifine.wrongVersion", j.mc(), mc));
+                return;
+            }
+            status(t("optifine.imported", j.label()));
+            play(joinServer, p);
+        } catch (Exception e) {
+            alert("OptiFine", t("common.error", e.getMessage()));
+        }
+    }
+
+    /** Aumenta a cada pedido: um download novo (ou fechar o launcher) cancela a espera anterior. */
+    private final java.util.concurrent.atomic.AtomicInteger optifineWait = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * Abre a página oficial do arquivo certo (a pessoa só clica em Download lá) e fica olhando a pasta
+     * Downloads: quando o arquivo chega, importa e abre o jogo sozinho.
+     */
+    private void downloadOptiFine(String mc, String joinServer, Profile p) {
+        int my = optifineWait.incrementAndGet();
+        status(t("optifine.searching", mc));
+        background("peppa-optifine", () -> {
+            String page;
+            try {
+                page = OptiFine.filePage(mc);
+            } catch (Exception e) {
+                page = null;
+            }
+            if (page == null) {
+                // sem internet ou sem OptiFine para essa versão: abre a lista para a pessoa ver
+                ui(() -> {
+                    browse(OptiFine.downloadPage());
+                    status(t("optifine.notListed", mc));
+                });
+            } else {
+                String link = page;
+                ui(() -> {
+                    browse(link);
+                    status(t("optifine.waiting", mc));
+                });
+            }
+            long deadline = System.currentTimeMillis() + 20 * 60_000L;
+            while (System.currentTimeMillis() < deadline && optifineWait.get() == my) {
+                var found = OptiFine.findDownloaded(OptiFine.downloadsFolder(), mc);
+                if (found.isPresent()) {
+                    ui(() -> {
+                        if (optifineWait.get() == my) importOptiFineAndPlay(found.get(), mc, joinServer, p);
+                    });
+                    return;
+                }
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+            if (optifineWait.get() == my) ui(() -> status(t("optifine.gaveUp")));
         });
     }
 
@@ -643,6 +764,11 @@ public final class PeppaApp extends Application {
         if (!confirm(t("profile.remove.title"), t("profile.remove.text", p.name, p.gameDir(dirs).toString()))) return;
         cfg.profiles.remove(p);
         cfg.lastProfileByMode.values().removeIf(p.id::equals);
+        // A pasta fica (com mundos e configs), mas a cópia do perfil sai: senão ele voltaria ao abrir o launcher.
+        try {
+            Files.deleteIfExists(p.gameDir(dirs).resolve(Config.PROFILE_FILE));
+        } catch (IOException ignored) {
+        }
         save();
         refreshAll();
     }
@@ -820,6 +946,73 @@ public final class PeppaApp extends Application {
         save();
         selectProfile(p);
         status(t("home.menu.peppaPvp.done"));
+    }
+
+    // ================================================================= conta APSO: status online
+
+    /** Um relógio só para o app inteiro (trocar de idioma remonta a tela, mas não cria outro). */
+    private static java.util.concurrent.ScheduledExecutorService apsoTimer;
+    private static volatile PeppaApp apsoOwner;
+
+    /** A cada minuto: "estou online no Peppa Client" (e jogando o quê). Ao fechar o launcher: offline. */
+    private void startApsoHeartbeat() {
+        apsoOwner = this;
+        if (apsoTimer != null) return;
+        apsoTimer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "peppa-apso-heartbeat");
+            t.setDaemon(true);
+            return t;
+        });
+        apsoTimer.scheduleWithFixedDelay(() -> {
+            PeppaApp a = apsoOwner;
+            if (a != null) a.apsoHeartbeat();
+        }, 3, 60, java.util.concurrent.TimeUnit.SECONDS);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            PeppaApp a = apsoOwner;
+            ApsoCloud.Session s = a == null ? null : a.cfg.apso;
+            if (s == null) return;
+            try {
+                a.cloud.heartbeat(s, "offline");
+            } catch (Exception ignored) {
+            }
+        }, "peppa-apso-offline"));
+    }
+
+    void apsoHeartbeatNow() {
+        background("peppa-apso-heartbeat-now", this::apsoHeartbeat);
+    }
+
+    private String lastMcName;
+
+    private void apsoHeartbeat() {
+        ApsoCloud.Session s = cfg.apso;
+        if (s == null) return;
+        try {
+            Profile p = currentProfile();
+            String what = gameRunning() && p != null ? t("apso.status.playing", p.name) : t("apso.status.launcher");
+            String before = s.refreshToken;
+            cloud.heartbeat(s, what);
+            Account acc = currentAccount();
+            String mc = acc == null ? null : acc.username;
+            if (!java.util.Objects.equals(mc, lastMcName)) {
+                cloud.setMcName(s, mc);
+                lastMcName = mc;
+            }
+            if (!java.util.Objects.equals(before, s.refreshToken)) ui(this::save); // tokens renovados
+        } catch (ApsoCloud.CloudException e) {
+            if (e.code == 400 || e.code == 401) {
+                // sessão venceu de vez: precisa entrar de novo
+                ui(() -> {
+                    if (cfg.apso == s) {
+                        cfg.apso = null;
+                        save();
+                        refreshAll();
+                    }
+                });
+            }
+        } catch (Exception ignored) {
+            // sem internet: tenta de novo no próximo minuto
+        }
     }
 
     void resetProfileIcon(Profile p) {

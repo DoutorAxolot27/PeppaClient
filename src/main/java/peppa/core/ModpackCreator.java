@@ -163,7 +163,8 @@ public final class ModpackCreator {
                 String n = f.getFileName().toString();
                 String low = n.toLowerCase();
                 if (known.contains(n) || n.startsWith(".") || low.endsWith(".tmp") || low.endsWith(".part")) continue;
-                if (n.equals(PeppaModInstaller.FILE)) continue; // o mod do Peppa é do launcher, não do modpack
+                // o mod do Peppa e a cópia do OptiFine são do launcher, não do modpack (o OptiFine nem pode ser redistribuído)
+                if (n.equals(PeppaModInstaller.FILE) || n.equals(OptiFine.MOD_FILE)) continue;
                 boolean ok = switch (k) {
                     case MOD -> low.endsWith(".jar") && Files.isRegularFile(f);
                     case WORLD -> Files.isDirectory(f) && Files.exists(f.resolve("level.dat"));
@@ -430,30 +431,43 @@ public final class ModpackCreator {
      * Mapa baixado (.zip) vira uma pasta em saves/. Se o zip tiver uma pasta só por dentro, ela vira o mundo.
      * @return nome da pasta do mundo
      */
+    private static void unzip(Path zipFile, Path dest, java.nio.charset.Charset cs) throws IOException {
+        try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zipFile), cs)) {
+            ZipEntry ze;
+            while ((ze = zin.getNextEntry()) != null) {
+                String name = ze.getName().replace('\\', '/');
+                if (name.startsWith("__MACOSX/") || name.contains("/__MACOSX/")) continue; // lixo de zip feito no Mac
+                Path out = dest.resolve(name).normalize();
+                if (!out.startsWith(dest)) throw new IOException("Arquivo inválido dentro do mapa: " + name);
+                if (ze.isDirectory() || name.endsWith("/")) {
+                    Files.createDirectories(out);
+                } else {
+                    Files.createDirectories(out.getParent());
+                    Files.copy(zin, out, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
     private String extractWorld(Profile p, Path zipFile, String title) throws IOException {
         Path saves = zipFile.getParent();
         Path tmp = Files.createTempDirectory(saves, ".peppa-world-");
         try {
-            try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zipFile))) {
-                ZipEntry ze;
-                while ((ze = zin.getNextEntry()) != null) {
-                    Path out = tmp.resolve(ze.getName()).normalize();
-                    if (!out.startsWith(tmp)) throw new IOException("Arquivo inválido dentro do mapa: " + ze.getName());
-                    if (ze.isDirectory()) {
-                        Files.createDirectories(out);
-                    } else {
-                        Files.createDirectories(out.getParent());
-                        Files.copy(zin, out, StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
+            try {
+                unzip(zipFile, tmp, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException | java.util.zip.ZipException e) {
+                // Nomes de arquivo fora do UTF-8 (zip feito no Windows antigo): tenta de novo com a codificação antiga.
+                deleteTree(tmp);
+                Files.createDirectories(tmp);
+                unzip(zipFile, tmp, java.nio.charset.Charset.forName("IBM437"));
             }
-            Path world = tmp;
-            if (!Files.exists(tmp.resolve("level.dat"))) {
-                try (Stream<Path> s = Files.list(tmp)) {
-                    List<Path> inside = s.toList();
-                    if (inside.size() == 1 && Files.isDirectory(inside.get(0))) world = inside.get(0);
-                }
+            // O mundo é a pasta que tem o level.dat (às vezes fica uma ou duas pastas para dentro).
+            Path world;
+            try (Stream<Path> s = Files.walk(tmp, 4)) {
+                world = s.filter(f -> f.getFileName().toString().equals("level.dat"))
+                        .map(Path::getParent).min(java.util.Comparator.comparingInt(Path::getNameCount)).orElse(null);
             }
+            if (world == null) throw new IOException("Esse arquivo não tem um mundo do Minecraft (falta o level.dat).");
             String base = title.replaceAll("[\\\\/:*?\"<>|]", "").trim();
             if (base.isEmpty()) base = "Mapa";
             String name = base;

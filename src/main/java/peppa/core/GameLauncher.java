@@ -103,6 +103,8 @@ public final class GameLauncher {
         Files.createDirectories(gameDir);
         AutoMods.syncSkin(p, a, dirs, new SkinService(dirs), pr);
         PeppaModInstaller.sync(p, gameDir, pr);
+        SharedData.prepare(p, gameDir, dirs, pr);
+        OptiFine.syncForgeMod(p, gameDir, dirs, p.isLatest() ? installer.resolveMc(p) : p.mcVersion);
         Path natives = dirs.version(versionId).resolve("natives");
 
         List<String> classpath = new ArrayList<>();
@@ -191,7 +193,10 @@ public final class GameLauncher {
         pr.log("Log desta tentativa: " + log);
         pr.update(I18n.t("progress.opening", p.name, String.valueOf(java.major())), -1);
 
+        long startedAt = System.currentTimeMillis();
         Process proc = new ProcessBuilder(cmd).directory(gameDir.toFile()).redirectErrorStream(true).start();
+        // jogo fechou: a lista de servidores (se mudou) passa a valer para todas as versões
+        proc.onExit().thenRun(() -> SharedData.finish(p, gameDir, dirs, startedAt));
         pump(proc, log, gameOutput);
         return new Launched(proc, log, java, cmd);
     }

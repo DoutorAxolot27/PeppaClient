@@ -36,6 +36,8 @@ final class FriendsPage implements Page {
     private final TextField serverAddr = new TextField();
     private final ComboBox<Profile> defaultVersion = new ComboBox<>();
     private boolean loadingDefault;
+    /** Conta APSO: amigos de verdade (pedido de amizade) e status online. */
+    private final ApsoPanel apso;
 
     /** Item do seletor de versão de um servidor: perfil escolhido ou "padrão" (profile == null). */
     private record Choice(Profile profile, String label) {
@@ -47,6 +49,7 @@ final class FriendsPage implements Page {
 
     FriendsPage(PeppaApp app) {
         this.app = app;
+        this.apso = new ApsoPanel(app);
         // --- amigos
         friendName.setPromptText(t("friends.namePrompt"));
         friendName.setOnAction(e -> addFriend());
@@ -93,10 +96,12 @@ final class FriendsPage implements Page {
         VBox servers = card(t("servers.title"), new HBox(8, serverName, serverAddr, addS),
                 new HBox(10, refresh, sHint), defaultRow, sScroll);
 
-        HBox cols = new HBox(18, friends, servers);
-        HBox.setHgrow(friends, Priority.ALWAYS);
+        VBox left = new VBox(14, apso.node(), friends);
+        VBox.setVgrow(friends, Priority.ALWAYS);
+        HBox cols = new HBox(18, left, servers);
+        HBox.setHgrow(left, Priority.ALWAYS);
         HBox.setHgrow(servers, Priority.ALWAYS);
-        friends.setPrefWidth(420);
+        left.setPrefWidth(460);
         servers.setPrefWidth(640);
         VBox.setVgrow(cols, Priority.ALWAYS);
 
@@ -126,6 +131,12 @@ final class FriendsPage implements Page {
     public void shown() {
         renderFriends();
         refreshServers();
+        apso.shown();
+    }
+
+    @Override
+    public void hidden() {
+        apso.hidden();
     }
 
     // ---------------------------------------------------------------- amigos

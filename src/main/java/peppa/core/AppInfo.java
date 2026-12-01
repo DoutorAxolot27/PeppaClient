@@ -3,7 +3,7 @@ package peppa.core;
 /** Nome, versão e autoria do launcher (rodapé, checagem de atualização, logs). */
 public final class AppInfo {
     public static final String NAME = "Peppa Client";
-    public static final String VERSION = "0.3.8";
+    public static final String VERSION = "0.3.9";
     public static final String AUTHOR = "DoutorAxolot27";
     public static final String STUDIO = "APSO Studio";
     public static final String REPO = "DoutorAxolot27/PeppaClient";

@@ -175,4 +175,42 @@ class CoreTest {
         assertNotNull(c.profile("v189"));
         assertEquals("v189", c.profileForMode("peppa").id);
     }
+
+    /** Servidores e texturas iguais em todas as versões; modpacks ficam com os deles. */
+    @Test
+    void serversAndResourcePacksAreShared(@TempDir Path tmp) throws Exception {
+        Dirs dirs = new Dirs(tmp);
+        Config c = Config.load(dirs);
+        Profile a = c.profile("v189");
+        Profile b = c.profile("v1211");
+        Path ga = a.gameDir(dirs);
+        Path gb = b.gameDir(dirs);
+        Files.createDirectories(ga.resolve("resourcepacks"));
+        Files.writeString(ga.resolve("resourcepacks/PvP 16x.zip"), "a");
+        Files.createDirectories(gb.resolve("resourcepacks"));
+        Files.writeString(gb.resolve("resourcepacks/Faithful.zip"), "b");
+        Files.writeString(ga.resolve("servers.dat"), "hypixel");
+
+        long t0 = System.currentTimeMillis() - 1000;
+        SharedData.prepare(a, ga, dirs, Progress.CONSOLE);
+        SharedData.finish(a, ga, dirs, t0);
+        SharedData.prepare(b, gb, dirs, Progress.CONSOLE);
+
+        // as duas versões veem as duas texturas, pela pasta compartilhada
+        assertTrue(Files.exists(ga.resolve("resourcepacks/Faithful.zip")));
+        assertTrue(Files.exists(gb.resolve("resourcepacks/PvP 16x.zip")));
+        assertTrue(Files.exists(SharedData.dir(dirs).resolve("resourcepacks/PvP 16x.zip")));
+        // a lista de servidores da 1.8.9 chegou na 1.21.1
+        assertEquals("hypixel", Files.readString(gb.resolve("servers.dat")));
+        // de novo não duplica nada
+        SharedData.prepare(a, ga, dirs, Progress.CONSOLE);
+        try (var s = Files.list(SharedData.dir(dirs).resolve("resourcepacks"))) {
+            assertEquals(2, s.count());
+        }
+        // modpack não entra
+        Profile pack = new Profile();
+        pack.id = "pack";
+        pack.source = "modrinth";
+        assertFalse(SharedData.applies(pack));
+    }
 }

@@ -58,6 +58,9 @@ final class HomePage implements Page {
     private final Ellipse pedestalCore = new Ellipse(70, 11);
     private final Button play = new Button("▶   " + t("home.play"));
     private final Button version = new Button();
+    /** Liga/desliga o OptiFine da versão escolhida, antes de jogar. */
+    private final javafx.scene.control.ToggleButton optifine = new javafx.scene.control.ToggleButton("OptiFine");
+    private boolean loadingOptifine;
     private final VBox servers = new VBox(10);
     private final VBox newsBox = new VBox(10);
     private String skinKey = "";
@@ -101,7 +104,17 @@ final class HomePage implements Page {
         Label caption = new Label(t("home.version"));
         caption.getStyleClass().add("version-caption");
 
-        VBox center = new VBox(10, tag, charBox, play, version, caption);
+        optifine.getStyleClass().add("kind-tab");
+        optifine.selectedProperty().addListener((o, was, is) -> {
+            Profile p = app.currentProfile();
+            if (loadingOptifine || p == null) return;
+            p.optifine = is;
+            app.save();
+            refresh();
+        });
+        HBox versionRow = new HBox(8, version, optifine);
+        versionRow.setAlignment(Pos.CENTER);
+        VBox center = new VBox(10, tag, charBox, play, versionRow, caption);
         center.setAlignment(Pos.BOTTOM_CENTER);
         VBox.setMargin(play, new Insets(6, 0, 2, 0));
         root.setCenter(center);
@@ -144,6 +157,19 @@ final class HomePage implements Page {
         Profile p = app.currentProfile();
         version.setText(p == null ? t("home.chooseVersion") + "  ▾" : p.name + "   ·   " + p.describe() + "   ▾");
         version.setGraphic(p == null ? null : app.iconView(app.profileIcon(p), 18));
+        boolean canOf = peppa.core.OptiFine.supports(p);
+        optifine.setVisible(canOf);
+        optifine.setManaged(canOf);
+        if (canOf) {
+            loadingOptifine = true;
+            optifine.setSelected(p.optifine);
+            loadingOptifine = false;
+            String mc = p.isLatest() ? null : p.mcVersion;
+            var have = mc == null ? java.util.Optional.<peppa.core.OptiFine.Jar>empty() : peppa.core.OptiFine.find(app.dirs(), mc);
+            optifine.setText(p.optifine ? "✓  OptiFine" : "OptiFine");
+            optifine.setTooltip(new Tooltip(have.map(j -> t("optifine.tip.ready", j.label()))
+                    .orElse(t("optifine.tip.missing"))));
+        }
         // Com o jogo aberto, o botão vira ENCERRAR (vermelho).
         boolean running = app.gameRunning();
         play.setText(running ? "■   " + t("play.stop") : "▶   " + t("home.play"));

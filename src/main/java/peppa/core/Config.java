@@ -91,6 +91,8 @@ public final class Config {
     public String msaClientId;
     /** Chave da API oficial do CurseForge (console.curseforge.com). Também aceita PEPPA_CURSEFORGE_KEY. */
     public String curseforgeApiKey;
+    /** Conta APSO conectada (só os tokens; a senha nunca fica salva). */
+    public ApsoCloud.Session apso;
 
     public String msaClientId() {
         String env = System.getenv("PEPPA_MSA_CLIENT_ID");

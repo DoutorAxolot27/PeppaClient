@@ -59,4 +59,33 @@ class ModpackCreatorTest {
         assertEquals(java.util.List.of("neoforge", "forge"), ModrinthClient.loaderTags("neoforge", "1.20.1"));
         assertEquals(java.util.List.of("quilt", "fabric"), ModrinthClient.loaderTags("quilt", "1.21.1"));
     }
+
+    /** Mapa em .zip com nomes na codificação antiga do Windows, mundo numa subpasta e lixo do Mac. */
+    @Test
+    void worldZipWithOldEncodingAndNestedFolder(@TempDir Path tmp) throws Exception {
+        Dirs dirs = new Dirs(tmp.resolve("d"));
+        Config cfg = Config.load(dirs);
+        ModpackCreator creator = new ModpackCreator(dirs, new Downloader(), new ModrinthClient());
+        Profile p = creator.create(cfg, "Pack", "1.20.1", "forge", "47.2.0");
+        Path zip = tmp.resolve("mapa.zip");
+        try (var out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip), java.nio.charset.Charset.forName("IBM437"))) {
+            for (String name : new String[]{"Mapa Açaí/Mundo/level.dat", "Mapa Açaí/Mundo/region/r.0.0.mca", "__MACOSX/._lixo"}) {
+                out.putNextEntry(new java.util.zip.ZipEntry(name));
+                out.write(1);
+                out.closeEntry();
+            }
+        }
+        // o Java normal (UTF-8) não consegue ler esses nomes
+        assertThrows(IllegalArgumentException.class, () -> {
+            try (var in = new java.util.zip.ZipInputStream(Files.newInputStream(zip))) {
+                while (in.getNextEntry() != null) { }
+            }
+        });
+        ModpackCreator.Entry e = creator.addLocal(p, zip, ContentKind.WORLD);
+        Path world = p.gameDir(dirs).resolve("saves").resolve(e.fileName);
+        assertTrue(Files.exists(world.resolve("level.dat")), "level.dat em " + world);
+        assertTrue(Files.exists(world.resolve("region/r.0.0.mca")));
+        assertFalse(Files.exists(p.gameDir(dirs).resolve("saves/__MACOSX")));
+        assertEquals(1, creator.contents(p, ContentKind.WORLD).size());
+    }
 }

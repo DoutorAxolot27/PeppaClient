@@ -41,6 +41,9 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Peppa mod for 1.8.9 (Forge):** in-game HUD in the Peppa colors (FPS, CPS, ping, potions, armor with durability, keystrokes). Right Shift opens the editor to drag items and turn them on or off. Create the **Peppa PvP 1.8.9** profile from the version menu, or turn on **Peppa mod** in any Forge 1.8.9 profile. Display only, nothing that gives an advantage. The mod source is in `mod/` (`.\gradlew.bat buildMod` builds it and puts it inside the launcher).
 - **Modpack editor:** the list on the right follows the tab (mods, shaders, resource packs, data packs, maps), files dropped in those folders join the modpack, and worlds can be included in the `.mrpack`.
 - **Faster wardrobe** with 100+ skins: thumbnails load in the background and cards are reused.
+- **OptiFine on every version:** an OptiFine switch under the version on the home screen (vanilla in any version, plus Forge 1.8.9/1.12.2). OptiFine does not allow automatic downloads, so the launcher opens the official page for the exact file, notices it arriving in your Downloads folder and starts the game. Settings → OptiFine imports many versions at once.
+- **Same servers, textures and OptiFine settings in every version** (modpacks keep their own).
+- **APSO account** (Friends tab): one account for Peppa Client, APSO Connect and Concord. Friends by username, friend requests, online status per app, "forgot my password", and email links that log you in automatically. Runs on Supabase; see [PRIVACY.md](PRIVACY.md).
 - **Logos:** base versions use Peppa's red pig, modpacks and other profiles use George's blue pig. Click a modpack's logo to open the icon window (like Prism's): your images in a grid, search, add, remove and open the icons folder.
 
 ### Running
@@ -192,6 +195,9 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Mod do Peppa para a 1.8.9 (Forge):** HUD no jogo com as cores do Peppa (FPS, CPS, ping, poções, armadura com durabilidade, keystrokes). Shift direito abre o editor para arrastar e ligar/desligar cada item. Crie o perfil **Peppa PvP 1.8.9** no menu de versões, ou ligue **Mod do Peppa** em qualquer perfil Forge 1.8.9. Só mostra informação, nada que dê vantagem. O código do mod fica em `mod/` (`.\gradlew.bat buildMod` compila e coloca dentro do launcher).
 - **Editor de modpack:** a lista da direita acompanha a aba (mods, shaders, texturas, data packs, mapas), arquivos colocados nessas pastas entram no modpack, e mundos podem ir junto no `.mrpack`.
 - **Guarda-roupa mais rápido** com 100+ skins: miniaturas carregam em segundo plano e os cards são reaproveitados.
+- **OptiFine em todas as versões:** botão OptiFine embaixo da versão, na tela inicial (vanilla em qualquer versão, e Forge 1.8.9/1.12.2). O OptiFine não permite download automático, então o launcher abre a página oficial do arquivo certo, percebe ele chegando na pasta Downloads e abre o jogo. Configurações → OptiFine importa várias versões de uma vez.
+- **Mesmos servidores, texturas e configurações do OptiFine em todas as versões** (modpacks ficam com os deles).
+- **Conta APSO** (aba Amigos): uma conta só para o Peppa Client, o APSO Connect e o Concord. Amigos pelo apelido, pedidos de amizade, status online por app, "esqueci minha senha" e links do e-mail que já entram sozinhos. Usa o Supabase; veja [PRIVACY.md](PRIVACY.md).
 - **Logos:** versões base com o porco vermelho da Peppa, modpacks e outros perfis com o porco azul do George. Clique na logo de um modpack para abrir a janela de ícones (como a do Prism): suas imagens em grade, pesquisa, adicionar, remover e abrir a pasta de ícones.
 
 ### Rodar

@@ -11,4 +11,7 @@ interface Page {
 
     /** Chamado quando a página aparece na tela. */
     default void shown() {}
+
+    /** Chamado quando outra página toma o lugar desta. */
+    default void hidden() {}
 }

@@ -41,6 +41,7 @@ final class SettingsPage implements Page {
     /** Mod do Peppa (HUD) neste perfil: só aparece em perfis Forge 1.8.9. */
     private final javafx.scene.control.CheckBox peppaMod = new javafx.scene.control.CheckBox();
     private javafx.scene.Node[] modRow = new javafx.scene.Node[0];
+    private final Label ofList = new Label();
     private final Label gameDir = new Label();
     private final TextField clientId = new TextField();
     private final PasswordField cfKey = new PasswordField();
@@ -158,6 +159,42 @@ final class SettingsPage implements Page {
         keyHint.getStyleClass().addAll("muted", "small");
         VBox intCard = card(t("settings.integrations"), gi, keyHint);
 
+        // --- OptiFine: versões já importadas, importar vários de uma vez (arquivos ou pasta)
+        ofList.getStyleClass().add("muted");
+        ofList.setWrapText(true);
+        Button ofFiles = new Button(t("optifine.importFiles"));
+        ofFiles.setOnAction(e -> {
+            javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+            fc.setTitle(t("optifine.importFiles"));
+            fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("OptiFine (.jar)", "*.jar"));
+            java.util.List<java.io.File> files = fc.showOpenMultipleDialog(app.stage);
+            if (files != null) importOptiFine(files.stream().map(java.io.File::toPath).toList());
+        });
+        Button ofFolder = new Button(t("optifine.importFolder"));
+        ofFolder.setOnAction(e -> {
+            javafx.stage.DirectoryChooser dc = new javafx.stage.DirectoryChooser();
+            dc.setTitle(t("optifine.importFolder"));
+            java.io.File dir = dc.showDialog(app.stage);
+            if (dir == null) return;
+            try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.walk(dir.toPath(), 3)) {
+                importOptiFine(s.filter(f -> f.getFileName().toString().toLowerCase().endsWith(".jar")).toList());
+            } catch (Exception ex) {
+                app.alert("OptiFine", t("common.error", ex.getMessage()));
+            }
+        });
+        Button ofOpen = new Button(t("common.openFolder"));
+        ofOpen.setOnAction(e -> {
+            try {
+                java.nio.file.Files.createDirectories(peppa.core.OptiFine.dir(app.dirs()));
+            } catch (Exception ignored) {
+            }
+            app.openPath(peppa.core.OptiFine.dir(app.dirs()));
+        });
+        Label ofHint = new Label(t("optifine.settingsHint"));
+        ofHint.getStyleClass().addAll("muted", "small");
+        ofHint.setWrapText(true);
+        VBox ofCard = card("OptiFine", ofList, new HBox(8, ofFiles, ofFolder, ofOpen), ofHint);
+
         // --- launcher
         Label data = new Label(app.dirs().root.toString());
         data.getStyleClass().add("muted");
@@ -180,7 +217,7 @@ final class SettingsPage implements Page {
         VBox logCard = card(t("settings.log"), app.logArea);
 
         VBox colL = new VBox(14, accCard, profCard);
-        VBox colR = new VBox(14, langCard, intCard, launcherCard);
+        VBox colR = new VBox(14, langCard, ofCard, intCard, launcherCard);
         HBox cols = new HBox(18, colL, colR);
         HBox.setHgrow(colL, Priority.ALWAYS);
         HBox.setHgrow(colR, Priority.ALWAYS);
@@ -238,6 +275,7 @@ final class SettingsPage implements Page {
     public void refresh() {
         loading = true;
         renderAccounts();
+        renderOptiFine();
         profileBox.getItems().setAll(app.cfg.profiles);
         Profile p = app.currentProfile();
         profileBox.getSelectionModel().select(p);
@@ -253,6 +291,30 @@ final class SettingsPage implements Page {
             peppaMod.setSelected(p.peppaMod);
         }
         loading = false;
+    }
+
+    /** Lista curta das versões com OptiFine pronto (ex.: "1.8.9 · 1.12.2 · 1.20.1"). */
+    private void renderOptiFine() {
+        java.util.List<String> mcs = peppa.core.OptiFine.list(app.dirs()).stream().map(peppa.core.OptiFine.Jar::mc)
+                .distinct().sorted((a, b) -> peppa.core.OptiFine.compareVersions(a, b)).toList();
+        ofList.setText(mcs.isEmpty() ? t("optifine.none") : t("optifine.ready", String.join("  ·  ", mcs)));
+    }
+
+    /** Importa vários OptiFine de uma vez; o que não for OptiFine é ignorado. */
+    private void importOptiFine(java.util.List<java.nio.file.Path> files) {
+        int ok = 0;
+        int skipped = 0;
+        for (java.nio.file.Path f : files) {
+            try {
+                peppa.core.OptiFine.importJar(app.dirs(), f);
+                ok++;
+            } catch (Exception e) {
+                skipped++;
+            }
+        }
+        renderOptiFine();
+        app.refreshAll();
+        app.status(t("optifine.importedMany", String.valueOf(ok), String.valueOf(skipped)));
     }
 
     private void renderAccounts() {

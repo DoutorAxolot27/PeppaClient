@@ -33,6 +33,8 @@ public final class Profile {
     public String icon;
     /** Mod do Peppa Client (HUD) ligado neste perfil. Só vale para Forge 1.8.9. */
     public boolean peppaMod;
+    /** OptiFine ligado neste perfil (o .jar é importado uma vez por versão do jogo, ver {@link OptiFine}). */
+    public boolean optifine;
 
     /** Versão base (vanilla puro, do launcher): porco da Peppa. O resto (modpacks, loaders): porco do George. */
     public boolean isBaseVanilla() {

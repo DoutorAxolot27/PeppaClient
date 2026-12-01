@@ -33,7 +33,6 @@ import java.util.Random;
  * (sorteada a partir do UUID, então é sempre a mesma). Arrastar gira; clicar dá uma volta.
  */
 final class SkinView3D extends Pane {
-    private static final int TEX_SCALE = 16;
 
     private final Group model = new Group();
     private final Rotate yaw = new Rotate(0, Rotate.Y_AXIS);
@@ -153,35 +152,42 @@ final class SkinView3D extends Pane {
     /** @param slimOverride true = braços finos, false = normais, null = descobre pela skin */
     void setSkin(Image skin, long seed, Boolean slimOverride) {
         skin = SkinRenderer.normalize(skin);
-        Image tex = upscale(skin, true);
-        Image outerTex = upscale(skin, false);
         boolean modern = skin.getHeight() >= 64;
         PixelReader r = skin.getPixelReader();
         boolean slim = slimOverride != null ? slimOverride
                 : modern && (r.getArgb(54, 24) >>> 24) == 0 && (r.getArgb(54, 30) >>> 24) == 0;
         int aw = slim ? 3 : 4;
-        double tw = skin.getWidth();
-        double th = skin.getHeight();
-
-        PhongMaterial base = new PhongMaterial(Color.WHITE);
-        base.setDiffuseMap(tex);
-        base.setSpecularColor(Color.BLACK);
-        PhongMaterial outer = new PhongMaterial(Color.WHITE);
-        outer.setDiffuseMap(outerTex);
-        outer.setSpecularColor(Color.BLACK);
+        // Cada face ganha um lugar próprio numa textura nova, com margem repetindo a cor da borda.
+        // Na textura original as partes ficam coladas; vista de longe, a placa de vídeo mistura a borda
+        // com a parte vizinha e aparecem linhas finas nas beiradas.
+        Atlas baseAtlas = new Atlas(pixels(skin, true), (int) skin.getWidth());
+        Atlas outerAtlas = new Atlas(pixels(skin, false), (int) skin.getWidth());
 
         // cabeça: pivô no pescoço (y=-24)
-        build(head, 0, -24, base, outer, 8, 8, 8, 0, 0, 32, 0, tw, th, -8, 0);
+        build(head, 0, -24, baseAtlas, outerAtlas, 8, 8, 8, 0, 0, 32, 0, -8);
         // corpo
-        build(body, 0, -24, base, outer, 8, 12, 4, 16, 16, modern ? 16 : -1, 32, tw, th, 0, 0);
+        build(body, 0, -24, baseAtlas, outerAtlas, 8, 12, 4, 16, 16, modern ? 16 : -1, 32, 0);
         // braços: pivô no ombro
-        build(rightArm, -(4 + aw / 2.0), -22, base, outer, aw, 12, 4, 40, 16, modern ? 40 : -1, 32, tw, th, -2, 0);
-        if (modern) build(leftArm, 4 + aw / 2.0, -22, base, outer, aw, 12, 4, 32, 48, 48, 48, tw, th, -2, 0);
-        else build(leftArm, 4 + aw / 2.0, -22, base, outer, aw, 12, 4, 40, 16, -1, 0, tw, th, -2, 0);
+        build(rightArm, -(4 + aw / 2.0), -22, baseAtlas, outerAtlas, aw, 12, 4, 40, 16, modern ? 40 : -1, 32, -2);
+        if (modern) build(leftArm, 4 + aw / 2.0, -22, baseAtlas, outerAtlas, aw, 12, 4, 32, 48, 48, 48, -2);
+        else build(leftArm, 4 + aw / 2.0, -22, baseAtlas, outerAtlas, aw, 12, 4, 40, 16, -1, 0, -2);
         // pernas: pivô no quadril (y=-12)
-        build(rightLeg, -2, -12, base, outer, 4, 12, 4, 0, 16, modern ? 0 : -1, 32, tw, th, 0, 0);
-        if (modern) build(leftLeg, 2, -12, base, outer, 4, 12, 4, 16, 48, 0, 48, tw, th, 0, 0);
-        else build(leftLeg, 2, -12, base, outer, 4, 12, 4, 0, 16, -1, 0, tw, th, 0, 0);
+        build(rightLeg, -2, -12, baseAtlas, outerAtlas, 4, 12, 4, 0, 16, modern ? 0 : -1, 32, 0);
+        if (modern) build(leftLeg, 2, -12, baseAtlas, outerAtlas, 4, 12, 4, 16, 48, 0, 48, 0);
+        else build(leftLeg, 2, -12, baseAtlas, outerAtlas, 4, 12, 4, 0, 16, -1, 0, 0);
+
+        PhongMaterial base = new PhongMaterial(Color.WHITE);
+        base.setDiffuseMap(baseAtlas.image());
+        base.setSpecularColor(Color.BLACK);
+        PhongMaterial outer = new PhongMaterial(Color.WHITE);
+        outer.setDiffuseMap(outerAtlas.image());
+        outer.setSpecularColor(Color.BLACK);
+        for (Limb l : new Limb[]{head, body, rightArm, leftArm, rightLeg, leftLeg}) {
+            for (javafx.scene.Node n : l.getChildren()) {
+                MeshView mv = (MeshView) n;
+                mv.setMaterial("outer".equals(mv.getUserData()) ? outer : base);
+            }
+        }
 
         pose = Pose.forSeed(seed);
         baseYaw = new Random(seed * 31 + 7).nextInt(50) - 25;
@@ -195,67 +201,61 @@ final class SkinView3D extends Pane {
 
     /**
      * Monta uma parte: a caixa base e (se ou >= 0) a camada externa 0,5 maior de cada lado.
-     * (px,py) = articulação; dy = onde a caixa começa em relação à articulação (cabeça sobe, membros descem).
+     * (px,py) = articulação; top = onde a caixa começa em relação à articulação (cabeça sobe, membros descem).
      */
-    private static void build(Limb limb, double px, double py, PhongMaterial base, PhongMaterial outer, double w,
-                              double h, double d, int u, int v, int ou, int ov, double tw, double th,
-                              double dy, double unused) {
+    private static void build(Limb limb, double px, double py, Atlas base, Atlas outer, int w, int h, int d,
+                              int u, int v, int ou, int ov, double top) {
         limb.getChildren().clear();
         limb.setTranslateX(px);
         limb.setTranslateY(py);
-        double top = dy; // cabeça: -8 (sobe a partir do pescoço); braços: -2 (ombro); corpo e pernas: 0
-        MeshView b = box(w, h, d, u, v, tw, th, 0, base);
+        MeshView b = box(w, h, d, u, v, 0, base);
         b.setTranslateY(top);
+        b.setUserData("base");
         limb.getChildren().add(b);
         if (ou >= 0) {
-            MeshView o = box(w, h, d, ou, ov, tw, th, 0.5, outer);
+            MeshView o = box(w, h, d, ou, ov, 0.5, outer);
             o.setTranslateY(top);
+            o.setUserData("outer");
             limb.getChildren().add(o);
         }
     }
 
     /**
      * Caixa com o mapeamento de textura do Minecraft. A caixa vai de y=0 (topo) até y=h, centrada em x e z;
-     * a frente olha para a câmera (z negativo).
+     * a frente olha para a câmera (z negativo). Cada face pega o seu pedaço da skin e ganha um lugar no atlas.
      */
-    private static MeshView box(double w, double h, double d, int u, int v, double tw, double th, double grow,
-                                PhongMaterial mat) {
-        double x0 = -w / 2 - grow, x1 = w / 2 + grow;
+    private static MeshView box(int w, int h, int d, int u, int v, double grow, Atlas atlas) {
+        double x0 = -w / 2.0 - grow, x1 = w / 2.0 + grow;
         double y0 = -grow, y1 = h + grow;
-        double z0 = -d / 2 - grow, z1 = d / 2 + grow;
+        double z0 = -d / 2.0 - grow, z1 = d / 2.0 + grow;
         TriangleMesh m = new TriangleMesh();
-        double e = 1.5 / TEX_SCALE; // recua 1,5 texel: não pega a cor do pixel vizinho na borda da face
-        // cada face: 4 cantos (sup-esq, sup-dir, inf-dir, inf-esq) como vistos de fora + retângulo da textura
-        face(m, new double[]{x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0}, u + d, v + d, w, h, tw, th, e);           // frente
-        face(m, new double[]{x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1}, u + 2 * d + w, v + d, w, h, tw, th, e);   // costas
-        face(m, new double[]{x0, y0, z1, x0, y0, z0, x0, y1, z0, x0, y1, z1}, u, v + d, d, h, tw, th, e);               // lado direito do personagem
-        face(m, new double[]{x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0}, u + d + w, v + d, d, h, tw, th, e);       // lado esquerdo
-        face(m, new double[]{x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0}, u + d, v, w, d, tw, th, e);               // topo
-        face(m, new double[]{x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1}, u + d + w, v, w, d, tw, th, e);           // base
+        // cada face: 4 cantos (sup-esq, sup-dir, inf-dir, inf-esq) como vistos de fora + retângulo da skin
+        face(m, new double[]{x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0}, atlas.add(u + d, v + d, w, h));           // frente
+        face(m, new double[]{x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1}, atlas.add(u + 2 * d + w, v + d, w, h));   // costas
+        face(m, new double[]{x0, y0, z1, x0, y0, z0, x0, y1, z0, x0, y1, z1}, atlas.add(u, v + d, d, h));               // lado direito do personagem
+        face(m, new double[]{x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0}, atlas.add(u + d + w, v + d, d, h));       // lado esquerdo
+        face(m, new double[]{x0, y0, z1, x1, y0, z1, x1, y0, z0, x0, y0, z0}, atlas.add(u + d, v, w, d));               // topo
+        face(m, new double[]{x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1}, atlas.add(u + d + w, v, w, d));           // base
         MeshView mv = new MeshView(m);
-        mv.setMaterial(mat);
         mv.setCullFace(CullFace.NONE);
         return mv;
     }
 
-    private static void face(TriangleMesh m, double[] p, double tu, double tv, double tw0, double th0, double texW,
-                             double texH, double e) {
+    private static void face(TriangleMesh m, double[] p, float[] uv) {
         int pi = m.getPoints().size() / 3;
         int ti = m.getTexCoords().size() / 2;
         for (double c : p) m.getPoints().addAll((float) c);
-        float u0 = (float) ((tu + e) / texW), u1 = (float) ((tu + tw0 - e) / texW);
-        float v0 = (float) ((tv + e) / texH), v1 = (float) ((tv + th0 - e) / texH);
-        m.getTexCoords().addAll(u0, v0, u1, v0, u1, v1, u0, v1);
+        m.getTexCoords().addAll(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
         m.getFaces().addAll(pi, ti, pi + 2, ti + 2, pi + 1, ti + 1);
         m.getFaces().addAll(pi, ti, pi + 3, ti + 3, pi + 2, ti + 2);
     }
 
     /**
-     * Amplia a skin sem suavizar (senão o JavaFX borra os pixels na textura 3D).
-     * opaque = camada de dentro, sempre opaca. Na camada de fora, cada pixel fica totalmente visível ou totalmente
-     * transparente (como o jogo faz), e o transparente herda a cor do vizinho: assim a borda não vira uma linha escura.
+     * Pixels da skin prontos para o 3D. opaque = camada de dentro, sempre opaca. Na camada de fora, cada pixel
+     * fica totalmente visível ou totalmente transparente (como o jogo faz), e o transparente herda a cor do
+     * vizinho: assim a borda não vira uma linha escura.
      */
-    private static Image upscale(Image skin, boolean opaque) {
+    private static int[] pixels(Image skin, boolean opaque) {
         int w = (int) skin.getWidth();
         int h = (int) skin.getHeight();
         PixelReader r = skin.getPixelReader();
@@ -268,12 +268,12 @@ final class SkinView3D extends Pane {
         }
         if (!opaque) {
             int[] src = px.clone();
+            int[][] n = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
                     if ((src[y * w + x] >>> 24) != 0) continue;
-                    int[][] n = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-                    for (int[] d : n) {
-                        int nx = x + d[0], ny = y + d[1];
+                    for (int[] dd : n) {
+                        int nx = x + dd[0], ny = y + dd[1];
                         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                         int c = src[ny * w + nx];
                         if ((c >>> 24) != 0) {
@@ -284,17 +284,72 @@ final class SkinView3D extends Pane {
                 }
             }
         }
-        WritableImage out = new WritableImage(w * TEX_SCALE, h * TEX_SCALE);
-        PixelWriter pw = out.getPixelWriter();
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int c = px[y * w + x];
-                for (int j = 0; j < TEX_SCALE; j++) {
-                    for (int i = 0; i < TEX_SCALE; i++) pw.setArgb(x * TEX_SCALE + i, y * TEX_SCALE + j, c);
+        return px;
+    }
+
+    /**
+     * Textura do 3D: cada face numa célula própria (grade de 9 x 8), com 2 pixels de margem que repetem a borda.
+     * Ampliada 8x sem suavizar, para os pixels continuarem quadrados.
+     */
+    private static final class Atlas {
+        private static final int SCALE = 8;
+        private static final int PAD = 2;
+        private static final int CELL_W = 8 + 2 * PAD;
+        private static final int CELL_H = 12 + 2 * PAD;
+        private static final int COLS = 9;
+        private static final int ROWS = 8;
+        private final int[] skin;
+        private final int skinW;
+        private final int[] px = new int[COLS * CELL_W * ROWS * CELL_H];
+        private int next;
+
+        Atlas(int[] skin, int skinW) {
+            this.skin = skin;
+            this.skinW = skinW;
+        }
+
+        private int width() {
+            return COLS * CELL_W;
+        }
+
+        /** Copia o retângulo (sx, sy, w, h) da skin para a próxima célula. @return u0, v0, u1, v1 */
+        float[] add(int sx, int sy, int w, int h) {
+            int cx = (next % COLS) * CELL_W;
+            int cy = (next / COLS) * CELL_H;
+            next++;
+            int skinH = skin.length / skinW;
+            for (int y = -PAD; y < h + PAD; y++) {
+                for (int x = -PAD; x < w + PAD; x++) {
+                    // fora do retângulo: repete o pixel da borda mais próxima
+                    int ix = sx + Math.max(0, Math.min(w - 1, x));
+                    int iy = sy + Math.max(0, Math.min(h - 1, y));
+                    int c = ix < skinW && iy < skinH ? skin[iy * skinW + ix] : 0;
+                    px[(cy + PAD + y) * width() + cx + PAD + x] = c;
                 }
             }
+            float aw = width() * SCALE;
+            float ah = ROWS * CELL_H * SCALE;
+            float e = 0.5f; // meio texel para dentro
+            return new float[]{((cx + PAD) * SCALE + e) / aw, ((cy + PAD) * SCALE + e) / ah,
+                    ((cx + PAD + w) * SCALE - e) / aw, ((cy + PAD + h) * SCALE - e) / ah};
         }
-        return out;
+
+        Image image() {
+            int w = width();
+            int h = ROWS * CELL_H;
+            WritableImage out = new WritableImage(w * SCALE, h * SCALE);
+            PixelWriter pw = out.getPixelWriter();
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int c = px[y * w + x];
+                    if (c == 0) continue;
+                    for (int j = 0; j < SCALE; j++) {
+                        for (int i = 0; i < SCALE; i++) pw.setArgb(x * SCALE + i, y * SCALE + j, c);
+                    }
+                }
+            }
+            return out;
+        }
     }
 
     /** Pose + respiração leve (t em segundos). */

@@ -47,7 +47,17 @@ public final class GameInstaller {
         pr.update(I18n.t("progress.checking", mc), -1);
         resolver.ensureVanillaJson(mc);
         installFiles(mc, pr);
-        if (!p.hasLoader()) return mc;
+        boolean optifine = p.optifine && OptiFine.supports(p);
+        // OptiFine ligado: precisa do .jar dessa versão (o usuário baixa no site oficial)
+        OptiFine.Jar of = optifine ? OptiFine.find(dirs, mc).orElseThrow(() -> new OptiFine.MissingException(mc)) : null;
+        if (!p.hasLoader()) {
+            if (of == null) return mc;
+            Path vanillaJar = dirs.version(mc).resolve(mc + ".jar");
+            Path java = Path.of(System.getProperty("java.home"), "bin", OS.javaExecutable());
+            String id = OptiFine.installVanilla(dirs, of, vanillaJar, java, pr);
+            installFiles(id, pr);
+            return id;
+        }
 
         String loader = p.loader.toLowerCase();
         String lv = p.loaderVersion;
