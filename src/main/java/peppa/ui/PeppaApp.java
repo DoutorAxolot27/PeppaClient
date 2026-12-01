@@ -281,7 +281,14 @@ public final class PeppaApp extends Application {
         if (b == null) nav.selectToggle(null);
         else if (!b.isSelected()) b.setSelected(true);
         Node n = p.node();
-        content.getChildren().setAll(n);
+        // As páginas ficam montadas e só aparecem/somem: tirar e pôr de volta na tela refazia o estilo
+        // de tudo (com 100+ skins no guarda-roupa, isso travava a troca de página).
+        if (!content.getChildren().contains(n)) content.getChildren().add(n);
+        for (Node c : content.getChildren()) {
+            boolean on = c == n;
+            c.setVisible(on);
+            c.setManaged(on);
+        }
         FadeTransition ft = new FadeTransition(Duration.millis(160), n);
         ft.setFromValue(0.2);
         ft.setToValue(1);
@@ -804,6 +811,15 @@ public final class PeppaApp extends Application {
             save();
             refreshAll();
         }
+    }
+
+    /** Cria o perfil "Peppa PvP 1.8.9": Forge 1.8.9 com o mod do Peppa (HUD) ligado, e já seleciona. */
+    void addPeppaPvp() {
+        Profile p = peppa.core.PeppaModInstaller.pvpProfile(cfg);
+        cfg.profiles.add(p);
+        save();
+        selectProfile(p);
+        status(t("home.menu.peppaPvp.done"));
     }
 
     void resetProfileIcon(Profile p) {

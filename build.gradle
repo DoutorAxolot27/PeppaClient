@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'peppa'
-version = '0.3.7'
+version = '0.3.8'
 
 repositories {
     mavenCentral()
@@ -35,6 +35,25 @@ application {
 
 test {
     useJUnitPlatform()
+}
+
+// ---------------------------------------------------------------------------
+// Mod do Peppa (HUD da 1.8.9): projeto separado em mod/ (Java 8, ferramentas da 1.8.9).
+// .\gradlew.bat buildMod compila o mod e copia o .jar para dentro do launcher.
+// ---------------------------------------------------------------------------
+tasks.register('buildMod', Exec) {
+    group = 'build'
+    description = 'Compila o mod do Peppa (mod/) e coloca o .jar dentro do launcher'
+    workingDir = projectDir
+    commandLine file('gradlew.bat').absolutePath, '-p', 'mod', 'build', '-q'
+    doLast {
+        def jar = fileTree('mod/build/libs') { include 'peppamod-*.jar'; exclude '*-dev.jar', '*-sources.jar' }.singleFile
+        copy {
+            from jar
+            into 'src/main/resources/peppa/mod'
+            rename { 'peppa-client-mod.jar' }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

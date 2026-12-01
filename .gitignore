@@ -2,3 +2,7 @@
 build/
 dist/
 *.log
+mod/.gradle/
+mod/build/
+mod/run/
+mod/.vscode/

@@ -81,6 +81,9 @@ final class PackEditor {
     private static final ModrinthClient.Category ALL = new ModrinthClient.Category("", "");
     /** Tipo dos resultados que estão na lista (o botão "Adicionar" usa este). */
     private ContentKind resultsKind = ContentKind.MOD;
+    private final Button addFile = new Button();
+    private final Label packHint = new Label();
+    private final Label emptyLabel = new Label();
     private boolean loadingFilters;
     private volatile boolean busy;
     private int searchId;
@@ -196,18 +199,30 @@ final class PackEditor {
         packTitle.getStyleClass().add("section-title");
         ListView<ModpackCreator.Entry> modList = new ListView<>(mods);
         modList.setCellFactory(lv -> new EntryCell());
-        modList.setPlaceholder(new Label(t("editor.packEmpty")));
+        emptyLabel.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        modList.setPlaceholder(emptyLabel);
         VBox.setVgrow(modList, Priority.ALWAYS);
-        Button addJar = new Button(t("editor.addJar"));
-        addJar.setOnAction(e -> chooseJars());
-        VBox rightBox = new VBox(10, packTitle, modList, addJar);
+        addFile.setOnAction(e -> chooseFiles());
+        Button openDir = new Button(t("common.openFolder"));
+        openDir.setOnAction(e -> {
+            java.nio.file.Path dir = creator.folder(profile, kind());
+            try {
+                java.nio.file.Files.createDirectories(dir);
+            } catch (Exception ignored) {
+            }
+            browse.accept(dir.toUri().toString());
+        });
+        HBox rightButtons = new HBox(8, addFile, openDir);
+        packHint.getStyleClass().addAll("muted", "small");
+        packHint.setWrapText(true);
+        VBox rightBox = new VBox(10, packTitle, modList, packHint, rightButtons);
         rightBox.setPadding(new Insets(12));
         rightBox.setOnDragOver(e -> {
             if (e.getDragboard().hasFiles()) e.acceptTransferModes(TransferMode.COPY);
             e.consume();
         });
         rightBox.setOnDragDropped(e -> {
-            addJars(e.getDragboard().getFiles());
+            addFiles(e.getDragboard().getFiles());
             e.setDropCompleted(true);
             e.consume();
         });
@@ -264,6 +279,7 @@ final class PackEditor {
     /** Trocou a fonte ou a aba: troca o texto da busca, recarrega as categorias e busca de novo. */
     private void filtersChanged() {
         ContentKind k = kind();
+        reload(); // a lista da direita mostra o que o modpack tem desse tipo
         query.setPromptText(t("editor.searchPrompt." + k.name().toLowerCase()));
         loadingFilters = true;
         category.getItems().setAll(ALL);
@@ -306,12 +322,18 @@ final class PackEditor {
 
     private void reload() {
         try {
-            List<ModpackCreator.Entry> list = creator.load(profile).mods;
-            mods.setAll(list);
+            List<ModpackCreator.Entry> all = creator.load(profile).mods;
             inPack.clear();
-            for (ModpackCreator.Entry e : list) if (e.projectId != null) inPack.add(e.projectId);
-            long cf = list.stream().filter(e -> ModpackCreator.CURSEFORGE.equals(e.source)).count();
-            packTitle.setText(t("editor.inPack", String.valueOf(list.size())) + (cf > 0 ? "  ·  " + t("editor.fromCf", String.valueOf(cf)) : ""));
+            for (ModpackCreator.Entry e : all) if (e.projectId != null) inPack.add(e.projectId);
+            // A lista da direita acompanha a aba: Mods, Shaders, Texturas, Data packs ou Mapas
+            ContentKind k = kind();
+            List<ModpackCreator.Entry> list = creator.contents(profile, k);
+            mods.setAll(list);
+            long tracked = list.stream().filter(e -> !e.extra).count();
+            packTitle.setText(t("editor.inPackKind", t(k.key()), String.valueOf(tracked)));
+            addFile.setText(t("editor.addFile." + k.name().toLowerCase()));
+            emptyLabel.setText(t("editor.packEmptyKind", t(k.key())));
+            packHint.setText(k == ContentKind.WORLD ? t("editor.worldsHint") : t("editor.folderHint", k.folder + "/"));
             results.setAll(List.copyOf(results)); // redesenha "Adicionar" / "No pack"
         } catch (Exception e) {
             status.setText(t("common.error", e.getMessage()));
@@ -429,27 +451,55 @@ final class PackEditor {
         }
     }
 
-    private void chooseJars() {
+    /** Escolhe arquivos do tipo da aba: .jar (mods), .zip (shaders, texturas, data packs) ou a pasta de um mundo. */
+    private void chooseFiles() {
+        ContentKind k = kind();
+        if (k == ContentKind.WORLD) {
+            javafx.stage.DirectoryChooser dc = new javafx.stage.DirectoryChooser();
+            dc.setTitle(t("editor.addFile.world"));
+            File dir = dc.showDialog(stage);
+            if (dir != null) addFiles(List.of(dir));
+            return;
+        }
         FileChooser fc = new FileChooser();
-        fc.setTitle(t("editor.chooseJars"));
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Mods (.jar)", "*.jar"));
+        fc.setTitle(t("editor.addFile." + k.name().toLowerCase()));
+        if (k == ContentKind.MOD) fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Mods (.jar)", "*.jar"));
+        else fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(t(k.key()) + " (.zip)", "*.zip"));
         List<File> files = fc.showOpenMultipleDialog(stage);
-        if (files != null) addJars(files);
+        if (files != null) addFiles(files);
     }
 
-    private void addJars(List<File> files) {
+    /** Coloca os arquivos na pasta do tipo da aba aberta (também ao arrastar para a lista). */
+    private void addFiles(List<File> files) {
+        ContentKind k = kind();
         int n = 0;
         for (File f : files) {
-            if (!f.getName().toLowerCase().endsWith(".jar")) continue;
+            String low = f.getName().toLowerCase();
+            boolean ok = switch (k) {
+                case MOD -> low.endsWith(".jar");
+                case WORLD -> f.isDirectory() || low.endsWith(".zip");
+                default -> low.endsWith(".zip") || f.isDirectory();
+            };
+            if (!ok) continue;
             try {
-                creator.addLocalJar(profile, f.toPath());
+                creator.addLocal(profile, f.toPath(), k);
                 n++;
             } catch (Exception e) {
                 status.setText(t("common.error", f.getName() + ": " + e.getMessage()));
             }
         }
         reload();
-        if (n > 0) status.setText(t("editor.jarsAdded", String.valueOf(n)));
+        if (n > 0) status.setText(t("editor.filesAdded", String.valueOf(n), t(k.key())));
+    }
+
+    private void include(ModpackCreator.Entry e) {
+        try {
+            creator.includeWorld(profile, e);
+            reload();
+            status.setText(t("editor.included", e.title));
+        } catch (Exception ex) {
+            status.setText(t("common.error", ex.getMessage()));
+        }
     }
 
     private void export() {
@@ -563,7 +613,9 @@ final class PackEditor {
             }
             Label title = new Label(e.title);
             title.getStyleClass().add("pack-name");
-            String from = e.local ? t("editor.ownJar") : ModpackCreator.CURSEFORGE.equals(e.source) ? "CurseForge" : "Modrinth";
+            String from = e.extra ? t("editor.notInPack")
+                    : e.local ? (e.kind == null ? t("editor.ownJar") : t("editor.ownFile"))
+                    : ModpackCreator.CURSEFORGE.equals(e.source) ? "CurseForge" : "Modrinth";
             String kindName = t(ContentKind.of(e.kind).key());
             String tag = kindName + " · " + (e.local ? from
                     : from + (e.dependency ? " · " + t("editor.dependency") : "") + " · " + e.versionNumber);
@@ -572,10 +624,18 @@ final class PackEditor {
             VBox text = new VBox(2, title, info);
             text.setMinWidth(0);
             HBox.setHgrow(text, Priority.ALWAYS);
-            Button del = new Button(t("common.remove"));
-            del.getStyleClass().add("red");
+            Button del;
+            if (e.extra) {
+                // mundo que está na pasta mas fora do modpack: só entra se pedir
+                del = new Button(t("editor.include"));
+                del.getStyleClass().add("btn-fill");
+                del.setOnAction(ev -> include(e));
+            } else {
+                del = new Button(t("common.remove"));
+                del.getStyleClass().add("red");
+                del.setOnAction(ev -> remove(e));
+            }
             del.setMinWidth(Region.USE_PREF_SIZE);
-            del.setOnAction(ev -> remove(e));
             HBox row = new HBox(10, icon(e.iconUrl, 32), text, del);
             row.setAlignment(Pos.CENTER_LEFT);
             fitToList(row, getListView());

@@ -31,6 +31,8 @@ public final class Profile {
     public String mode = "peppa";
     /** Ícone escolhido pelo usuário (imagem dentro de icons/). Vazio = porco padrão. */
     public String icon;
+    /** Mod do Peppa Client (HUD) ligado neste perfil. Só vale para Forge 1.8.9. */
+    public boolean peppaMod;
 
     /** Versão base (vanilla puro, do launcher): porco da Peppa. O resto (modpacks, loaders): porco do George. */
     public boolean isBaseVanilla() {

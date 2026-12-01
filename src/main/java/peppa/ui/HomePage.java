@@ -196,6 +196,13 @@ final class HomePage implements Page {
             m.getItems().add(it);
         }
         m.getItems().add(new SeparatorMenuItem());
+        // Perfil pronto com o mod do Peppa (HUD) na 1.8.9 Forge, se ainda não tiver nenhum
+        boolean hasPvp = app.cfg.profiles.stream().anyMatch(x -> x.peppaMod && peppa.core.PeppaModInstaller.supports(x));
+        if (!hasPvp && peppa.core.PeppaModInstaller.bundled()) {
+            MenuItem pvp = new MenuItem("+  " + t("home.menu.peppaPvp"), app.iconView(app.icon("peppa"), 18));
+            pvp.setOnAction(e -> app.addPeppaPvp());
+            m.getItems().add(pvp);
+        }
         MenuItem add = new MenuItem("+  " + t("home.menu.newProfile"));
         add.setOnAction(e -> app.newProfile());
         MenuItem manage = new MenuItem("⚙  " + t("home.menu.profileSettings"));

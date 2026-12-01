@@ -102,6 +102,7 @@ public final class GameLauncher {
         Path gameDir = p.gameDir(dirs);
         Files.createDirectories(gameDir);
         AutoMods.syncSkin(p, a, dirs, new SkinService(dirs), pr);
+        PeppaModInstaller.sync(p, gameDir, pr);
         Path natives = dirs.version(versionId).resolve("natives");
 
         List<String> classpath = new ArrayList<>();

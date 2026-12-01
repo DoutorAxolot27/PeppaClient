@@ -38,6 +38,9 @@ final class SettingsPage implements Page {
     private final ComboBox<Profile> profileBox = new ComboBox<>();
     private final ComboBox<JavaChoice> javaBox = new ComboBox<>();
     private final Spinner<Integer> memory = new Spinner<>(512, 32768, 2048, 512);
+    /** Mod do Peppa (HUD) neste perfil: só aparece em perfis Forge 1.8.9. */
+    private final javafx.scene.control.CheckBox peppaMod = new javafx.scene.control.CheckBox();
+    private javafx.scene.Node[] modRow = new javafx.scene.Node[0];
     private final Label gameDir = new Label();
     private final TextField clientId = new TextField();
     private final PasswordField cfKey = new PasswordField();
@@ -122,6 +125,17 @@ final class SettingsPage implements Page {
         dirRow.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(gameDir, Priority.ALWAYS);
         g.addRow(3, label(t("settings.profile.folder")), dirRow);
+        peppaMod.setText(t("settings.profile.peppaMod"));
+        peppaMod.setOnAction(e -> {
+            Profile p = app.currentProfile();
+            if (!loading && p != null) {
+                p.peppaMod = peppaMod.isSelected();
+                app.save();
+            }
+        });
+        Label modLabel = label(t("settings.profile.mod"));
+        g.addRow(4, modLabel, peppaMod);
+        modRow = new javafx.scene.Node[]{modLabel, peppaMod};
         VBox profCard = card(t("settings.profile"), g);
 
         // --- integrações
@@ -231,6 +245,12 @@ final class SettingsPage implements Page {
             gameDir.setText(p.gameDir(app.dirs()).toString());
             memory.getValueFactory().setValue(p.maxMemoryMb);
             fillJava(p);
+            boolean can = peppa.core.PeppaModInstaller.supports(p);
+            for (javafx.scene.Node n : modRow) {
+                n.setVisible(can);
+                n.setManaged(can);
+            }
+            peppaMod.setSelected(p.peppaMod);
         }
         loading = false;
     }

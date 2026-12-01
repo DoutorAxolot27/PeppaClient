@@ -73,6 +73,12 @@ final class SkinsPage implements Page {
     private String currentFolder;
     /** Miniaturas já desenhadas (arquivo + modelo + data): 100+ skins redesenham rápido ao pesquisar. */
     private final Map<String, Image> thumbs = new HashMap<>();
+    /** Cards já montados (pela skin e pelo estado dela), reaproveitados entre uma atualização e outra. */
+    private final Map<String, StackPane> cards = new HashMap<>();
+    /** Pasta de cada skin, calculada uma vez por atualização da tela. */
+    private final Map<String, String> folderMemo = new HashMap<>();
+    /** Pesquisa espera você parar de digitar (180 ms) antes de filtrar. */
+    private final javafx.animation.PauseTransition searchDelay = new javafx.animation.PauseTransition(javafx.util.Duration.millis(180));
     /** Skins marcadas (pelo arquivo) para mover, mudar os braços ou apagar de uma vez. */
     private final java.util.Set<String> selection = new java.util.LinkedHashSet<>();
     private String lastPicked;
@@ -187,7 +193,8 @@ final class SkinsPage implements Page {
 
         // --- pesquisa e filtros do guarda-roupa
         closetSearch.setPromptText(t("skins.closetSearch"));
-        closetSearch.textProperty().addListener((o, oldV, newV) -> renderCloset());
+        searchDelay.setOnFinished(e -> renderCloset());
+        closetSearch.textProperty().addListener((o, oldV, newV) -> searchDelay.playFromStart());
         HBox.setHgrow(closetSearch, Priority.ALWAYS);
         modelFilter.getItems().setAll("all", "auto", "classic", "slim");
         modelFilter.setValue("all");
@@ -406,7 +413,7 @@ final class SkinsPage implements Page {
     // ---------------------------------------------------------------- guarda-roupa
 
     private String folderOf(Config.WardrobeItem it) {
-        return Config.folderOf(app.skins.wardrobeDir(), it);
+        return it.file == null ? "" : folderMemo.computeIfAbsent(it.file, k -> Config.folderOf(app.skins.wardrobeDir(), it));
     }
 
     private boolean inFolder(Config.WardrobeItem it, String folder) {
@@ -479,22 +486,9 @@ final class SkinsPage implements Page {
         }
     }
 
-    private Image thumbFor(Config.WardrobeItem it) {
-        Path f = Path.of(it.file);
-        long mod;
-        try {
-            mod = Files.getLastModifiedTime(f).toMillis();
-        } catch (Exception e) {
-            return null;
-        }
-        String key = it.file + "|" + it.model + "|" + mod;
-        return thumbs.computeIfAbsent(key, k -> {
-            Image img = new Image(f.toUri().toString());
-            return img.isError() || img.getWidth() != 64 ? null : SkinRenderer.body(img, false, 4, Account.slim(it.model));
-        });
-    }
 
     private void renderCloset() {
+        folderMemo.clear();
         List<Config.WardrobeItem> items = app.cfg.wardrobe;
         closetTitle.setText(t("skins.closet") + (items.isEmpty() ? "" : "  (" + items.size() + ")"));
         renderFolders(items);
@@ -531,56 +525,106 @@ final class SkinsPage implements Page {
             return;
         }
         Account a = app.currentAccount();
+        visibleItems = shownItems;
+        // Reaproveita os cards que não mudaram: com 100+ skins, refazer todos a cada clique travava a tela.
+        Map<String, StackPane> keep = new HashMap<>();
+        List<javafx.scene.Node> nodes = new java.util.ArrayList<>(shownItems.size());
         for (Config.WardrobeItem it : shownItems) {
             boolean wearing = a != null && it.file != null && it.file.equals(a.skinPath);
-            ImageView thumb = new ImageView(thumbFor(it));
-            thumb.setSmooth(false);
-            Label n = new Label(it.name);
-            n.getStyleClass().add("item-title");
-            n.setMaxWidth(130);
-            String folder = folderOf(it);
-            Label model = new Label(modelName(it.model) + (folder.isEmpty() || folder.equals(currentFolder) ? ""
-                    : "  ·  📁 " + folder.substring(folder.lastIndexOf('/') + 1)));
-            model.getStyleClass().addAll("muted", "small");
-            model.setMaxWidth(136);
-            Button wear = new Button(wearing ? "✓ " + t("skins.wearingNow") : t("skins.wear"));
-            wear.getStyleClass().add(wearing ? "red" : "btn-fill");
-            wear.setDisable(wearing || a == null);
-            wear.setMinWidth(Region.USE_PREF_SIZE);
-            if (wearing) wear.setStyle("-fx-opacity: 1; -fx-text-fill: #ff4a7c;");
-            wear.setOnAction(e -> wear(it));
-            Button more = new Button("⋯");
-            more.setOnAction(e -> itemMenu(it).show(more, Side.BOTTOM, 0, 4));
-            HBox actions = new HBox(6, wear, more);
-            actions.setAlignment(Pos.CENTER);
-            VBox card = new VBox(6, thumb, n, model, actions);
-            card.setAlignment(Pos.CENTER);
-            card.getStyleClass().add("row-card");
-            card.setPrefWidth(150);
-            card.setMinHeight(230);
             boolean picked = selection.contains(it.file);
-            if (picked) card.getStyleClass().add("picked");
-            else if (wearing) card.setStyle("-fx-border-color: #ff1654; -fx-border-width: 2; -fx-border-radius: 12;");
-            // bolinha de seleção no canto (Ctrl+clique no card também marca)
-            Label dot = new Label(picked ? "✓" : "");
-            dot.getStyleClass().add("select-dot");
-            if (picked) dot.getStyleClass().add("on");
-            Tooltip.install(dot, new Tooltip(t("skins.select.tip")));
-            dot.setOnMouseClicked(e -> {
-                toggleSelect(it, e.isShiftDown(), shownItems);
-                e.consume();
-            });
-            card.setOnMouseClicked(e -> {
-                if (e.isControlDown() || e.isShiftDown() || !selection.isEmpty()) toggleSelect(it, e.isShiftDown(), shownItems);
-            });
-            StackPane cell = new StackPane(card, dot);
-            StackPane.setAlignment(dot, Pos.TOP_RIGHT);
-            StackPane.setMargin(dot, new Insets(8, 8, 0, 0));
-            closet.getChildren().add(cell);
+            String folder = folderOf(it);
+            String key = it.file + "|" + it.name + "|" + it.model + "|" + wearing + "|" + picked + "|" + folder
+                    + "|" + currentFolder + "|" + (a == null);
+            StackPane cell = cards.get(key);
+            if (cell == null) cell = buildCard(it, a, wearing, picked, folder);
+            keep.put(key, cell);
+            nodes.add(cell);
         }
-        visibleItems = shownItems;
+        cards.clear();
+        cards.putAll(keep);
+        closet.getChildren().setAll(nodes);
         updateSelectionBar();
     }
+
+    private StackPane buildCard(Config.WardrobeItem it, Account a, boolean wearing, boolean picked, String folder) {
+        ImageView thumb = new ImageView();
+        thumb.setSmooth(false);
+        thumb.setFitWidth(64);
+        thumb.setFitHeight(128);
+        thumb.setPreserveRatio(true);
+        loadThumb(it, thumb);
+        Label n = new Label(it.name);
+        n.getStyleClass().add("item-title");
+        n.setMaxWidth(130);
+        Label model = new Label(modelName(it.model) + (folder.isEmpty() || folder.equals(currentFolder) ? ""
+                : "  ·  📁 " + folder.substring(folder.lastIndexOf('/') + 1)));
+        model.getStyleClass().addAll("muted", "small");
+        model.setMaxWidth(136);
+        Button wear = new Button(wearing ? "✓ " + t("skins.wearingNow") : t("skins.wear"));
+        wear.getStyleClass().add(wearing ? "red" : "btn-fill");
+        wear.setDisable(wearing || a == null);
+        wear.setMinWidth(Region.USE_PREF_SIZE);
+        if (wearing) wear.setStyle("-fx-opacity: 1; -fx-text-fill: #ff4a7c;");
+        wear.setOnAction(e -> wear(it));
+        Button more = new Button("⋯");
+        more.setOnAction(e -> itemMenu(it).show(more, Side.BOTTOM, 0, 4));
+        HBox actions = new HBox(6, wear, more);
+        actions.setAlignment(Pos.CENTER);
+        VBox card = new VBox(6, thumb, n, model, actions);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().add("row-card");
+        card.setPrefWidth(150);
+        card.setMinHeight(230);
+        if (picked) card.getStyleClass().add("picked");
+        else if (wearing) card.setStyle("-fx-border-color: #ff1654; -fx-border-width: 2; -fx-border-radius: 12;");
+        // bolinha de seleção no canto (Ctrl+clique no card também marca)
+        Label dot = new Label(picked ? "✓" : "");
+        dot.getStyleClass().add("select-dot");
+        if (picked) dot.getStyleClass().add("on");
+        dot.setOnMouseClicked(e -> {
+            toggleSelect(it, e.isShiftDown(), visibleItems);
+            e.consume();
+        });
+        card.setOnMouseClicked(e -> {
+            if (e.isControlDown() || e.isShiftDown() || !selection.isEmpty()) toggleSelect(it, e.isShiftDown(), visibleItems);
+        });
+        StackPane cell = new StackPane(card, dot);
+        StackPane.setAlignment(dot, Pos.TOP_RIGHT);
+        StackPane.setMargin(dot, new Insets(8, 8, 0, 0));
+        // desenho guardado em memória: rolar a lista não redesenha cada card de novo
+        cell.setCache(true);
+        cell.setCacheHint(javafx.scene.CacheHint.SPEED);
+        return cell;
+    }
+
+    /** Miniatura em segundo plano: a tela abre na hora e as imagens aparecem conforme ficam prontas. */
+    private void loadThumb(Config.WardrobeItem it, ImageView view) {
+        String key = it.file + "|" + it.model + "|" + it.addedAt;
+        Image cached = thumbs.get(key);
+        if (cached != null) {
+            view.setImage(cached);
+            return;
+        }
+        Boolean slim = Account.slim(it.model);
+        String url = Path.of(it.file).toUri().toString();
+        THUMB_LOADER.submit(() -> {
+            Image img = new Image(url, false); // carrega aqui mesmo, fora da tela
+            Image body = img.isError() || img.getWidth() != 64 ? null : SkinRenderer.body(img, false, 4, slim);
+            PeppaApp.ui(() -> {
+                if (body != null) thumbs.put(key, body);
+                view.setImage(body);
+            });
+        });
+    }
+
+    /** Duas linhas de trabalho para as miniaturas (não trava a tela nem o resto do launcher). */
+    private static final java.util.concurrent.ExecutorService THUMB_LOADER =
+            java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+                Thread t = new Thread(r, "peppa-skin-thumbs");
+                t.setDaemon(true);
+                t.setPriority(Thread.MIN_PRIORITY);
+                return t;
+            });
 
     // ---------------------------------------------------------------- seleção de várias skins
 

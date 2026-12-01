@@ -1,0 +1,12 @@
+[
+  {
+    "modid": "peppamod",
+    "name": "Peppa Client",
+    "description": "HUD e visual do Peppa Client para a 1.8.9.",
+    "version": "${version}",
+    "mcversion": "1.8.9",
+    "url": "https://github.com/DoutorAxolot27/PeppaClient",
+    "authorList": ["DoutorAxolot27", "APSO Studio"],
+    "credits": "Peppa Client"
+  }
+]

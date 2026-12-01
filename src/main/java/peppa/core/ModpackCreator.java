@@ -65,6 +65,8 @@ public final class ModpackCreator {
         public String iconUrl;
         public boolean dependency;
         public boolean local;
+        /** Arquivo que está na pasta mas fora do modpack (mundos: só entram se o usuário pedir). Não é salvo. */
+        public transient boolean extra;
         /** "modrinth" (padrão, também para listas antigas) ou "curseforge". */
         public String source;
         /** Nome do {@link ContentKind}; vazio = mod (listas antigas). */
@@ -115,12 +117,132 @@ public final class ModpackCreator {
 
     public Pack load(Profile p) throws IOException {
         Path f = p.gameDir(dirs).resolve(FILE);
-        if (!Files.exists(f)) return new Pack();
-        Pack pack = Json.GSON.fromJson(Files.readString(f), Pack.class);
-        if (pack == null || pack.mods == null) return new Pack();
-        // Se o usuário apagou o .jar na mão, some da lista também.
-        pack.mods.removeIf(e -> !Files.exists(modPath(p, e)));
+        Pack pack = null;
+        if (Files.exists(f)) pack = Json.GSON.fromJson(Files.readString(f), Pack.class);
+        if (pack == null) pack = new Pack();
+        if (pack.mods == null) pack.mods = new ArrayList<>();
+        // Se o usuário apagou o arquivo na mão, some da lista também.
+        boolean changed = pack.mods.removeIf(e -> !Files.exists(modPath(p, e)));
+        // E o que ele colocou direto nas pastas (mods, shaders, texturas, data packs) entra no modpack.
+        for (ContentKind k : ContentKind.values()) {
+            if (k == ContentKind.WORLD) continue;
+            for (Path file : untracked(p, pack, k)) {
+                pack.mods.add(localEntry(file, k));
+                changed = true;
+            }
+        }
+        if (changed && Files.exists(f)) save(p, pack);
         return pack;
+    }
+
+    /** O que o modpack tem de um tipo, mais (só para mapas) os mundos da pasta que ainda não estão nele. */
+    public List<Entry> contents(Profile p, ContentKind k) throws IOException {
+        Pack pack = load(p);
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : pack.mods) if (ContentKind.of(e.kind) == k) out.add(e);
+        if (k == ContentKind.WORLD) {
+            for (Path dir : untracked(p, pack, k)) {
+                Entry e = localEntry(dir, k);
+                e.extra = true;
+                out.add(e);
+            }
+        }
+        out.sort((a, b) -> a.title.compareToIgnoreCase(b.title));
+        return out;
+    }
+
+    /** Arquivos (ou pastas) da pasta do tipo que não estão na lista do modpack. */
+    private List<Path> untracked(Profile p, Pack pack, ContentKind k) throws IOException {
+        Path dir = p.gameDir(dirs).resolve(k.folder);
+        if (!Files.isDirectory(dir)) return List.of();
+        Set<String> known = new HashSet<>();
+        for (Entry e : pack.mods) if (ContentKind.of(e.kind) == k) known.add(e.fileName);
+        List<Path> out = new ArrayList<>();
+        try (Stream<Path> s = Files.list(dir)) {
+            for (Path f : s.sorted().toList()) {
+                String n = f.getFileName().toString();
+                String low = n.toLowerCase();
+                if (known.contains(n) || n.startsWith(".") || low.endsWith(".tmp") || low.endsWith(".part")) continue;
+                if (n.equals(PeppaModInstaller.FILE)) continue; // o mod do Peppa é do launcher, não do modpack
+                boolean ok = switch (k) {
+                    case MOD -> low.endsWith(".jar") && Files.isRegularFile(f);
+                    case WORLD -> Files.isDirectory(f) && Files.exists(f.resolve("level.dat"));
+                    default -> (low.endsWith(".zip") && Files.isRegularFile(f)) || Files.isDirectory(f);
+                };
+                if (ok) out.add(f);
+            }
+        }
+        return out;
+    }
+
+    private static Entry localEntry(Path file, ContentKind k) throws IOException {
+        Entry e = new Entry();
+        e.local = true;
+        e.kind = k == ContentKind.MOD ? null : k.name();
+        e.fileName = file.getFileName().toString();
+        e.title = e.fileName.replaceAll("(?i)\\.(jar|zip)$", "");
+        e.size = Files.isRegularFile(file) ? Files.size(file) : 0;
+        return e;
+    }
+
+    /** Mundo da pasta saves/ que estava fora do modpack passa a ir junto no .mrpack. */
+    public void includeWorld(Profile p, Entry world) throws IOException {
+        Pack pack = load(p);
+        if (pack.mods.stream().noneMatch(x -> world.fileName.equals(x.fileName) && ContentKind.of(x.kind) == ContentKind.WORLD)) {
+            Entry e = localEntry(p.gameDir(dirs).resolve(ContentKind.WORLD.folder).resolve(world.fileName), ContentKind.WORLD);
+            pack.mods.add(e);
+            save(p, pack);
+        }
+    }
+
+    /**
+     * Arquivo do computador para dentro do modpack, na pasta do tipo: .jar (mods), .zip ou pasta
+     * (shaders, texturas, data packs) e pasta ou .zip de mundo (mapas).
+     */
+    public Entry addLocal(Profile p, Path src, ContentKind k) throws IOException {
+        Path dir = p.gameDir(dirs).resolve(k.folder);
+        Files.createDirectories(dir);
+        if (k == ContentKind.WORLD) {
+            String name;
+            if (Files.isDirectory(src)) {
+                name = src.getFileName().toString();
+                for (int i = 2; Files.exists(dir.resolve(name)); i++) name = src.getFileName() + " (" + i + ")";
+                copyTree(src, dir.resolve(name));
+            } else {
+                Path zip = dir.resolve(src.getFileName().toString());
+                Files.copy(src, zip, StandardCopyOption.REPLACE_EXISTING);
+                name = extractWorld(p, zip, src.getFileName().toString().replaceAll("(?i)\\.zip$", ""));
+            }
+            Pack pack = load(p);
+            Entry e = localEntry(dir.resolve(name), k);
+            pack.mods.add(e);
+            save(p, pack);
+            return e;
+        }
+        Path target = dir.resolve(src.getFileName().toString());
+        if (Files.isDirectory(src)) copyTree(src, target);
+        else Files.copy(src, target, StandardCopyOption.REPLACE_EXISTING);
+        Pack pack = load(p); // já pega o arquivo novo da pasta
+        save(p, pack);
+        return pack.mods.stream().filter(x -> x.fileName.equals(target.getFileName().toString())).findFirst()
+                .orElse(localEntry(target, k));
+    }
+
+    private static void copyTree(Path from, Path to) throws IOException {
+        try (Stream<Path> s = Files.walk(from)) {
+            for (Path f : s.toList()) {
+                Path t = to.resolve(from.relativize(f).toString());
+                if (Files.isDirectory(f)) Files.createDirectories(t);
+                else {
+                    Files.createDirectories(t.getParent());
+                    Files.copy(f, t, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
+    public Path folder(Profile p, ContentKind k) {
+        return p.gameDir(dirs).resolve(k.folder);
     }
 
     public void save(Profile p, Pack pack) throws IOException {
