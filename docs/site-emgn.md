@@ -17,13 +17,14 @@ O usuário quer um **site grande do conglomerado EMGN**, não só da APSO Studio
    para cada marca (ex.: `apso.emgngroup.com`, `peppa.emgngroup.com`, `conta.emgngroup.com`).
    Em 2026-12-01: `emgn.com` e `emgn.net` já são de outra pessoa; `emgngroup.com`, `emgnglobal.com`,
    `emgnstudios.com`, `emgn.co`, `emgn.dev` e `emgn.io` estavam livres. Confirmar qual ele comprou.
-   **Decisão do usuário (2026-12-01):** os domínios ficaram caros para agora. **Começar de graça no GitHub Pages**
-   (`doutoraxolot27.github.io/...`, um repositório por site) e comprar domínio depois, quando o site estiver pronto.
-   Plano para quando comprar: **um domínio só, `emgngroup.com`**, com as marcas em subdomínios
-   (`apso.emgngroup.com`, `dotohoz.emgngroup.com`…); `apsostudio.com` só mais tarde, se a APSO crescer
-   (aí `apso.emgngroup.com` redireciona para ele). Não usar `.online`/`.shop` baratos (renovação cara).
-   Montar o site de forma que trocar o endereço depois seja só configurar o domínio (links relativos, sem o
-   endereço `github.io` fixo no código).
+   **Comprado (2026-12-01): `emgngroup.com`** na Hostinger (conta em reais, Pix), 1 ano, vence em
+   **2027-12-01**, renovação automática desligada (lembrar o usuário antes). Hoje aponta para o
+   estacionamento da Hostinger (`dns-parking.com`). As marcas ficam em **subdomínios** criados na Zona DNS da
+   Hostinger: `apso.emgngroup.com`, `peppa.emgngroup.com`, `conta.emgngroup.com`, `dotohoz.emgngroup.com`…
+   `apsostudio.com` **não** foi comprado (só se a APSO crescer; aí `apso.emgngroup.com` redireciona para ele).
+   Não usar `.online`/`.xyz`/`.shop` baratos (renovação cara). Links relativos no código, sem endereço fixo.
+   Depois de ligar o domínio: trocar o **Site URL** e as **Redirect URLs** do Supabase, e (opcional) e-mail grátis
+   `voce@emgngroup.com` pelo **Zoho Mail Forever Free** e `no-reply@emgngroup.com` pelo **Resend** (SMTP do Supabase).
 6. Se a conta (hoje "Conta APSO") deve virar **"Conta EMGN"** para todo o grupo. O banco já é genérico
    (status online por app), então só muda o nome nas telas.
 
