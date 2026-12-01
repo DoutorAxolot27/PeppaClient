@@ -146,12 +146,11 @@ public final class Config {
     public List<String> baseProfilesAdded = new ArrayList<>();
 
     /**
-     * Versões base: Minecraft vanilla puro, sem mods, mais os dois perfis Forge do projeto (PvP 1.8.9 e Mods 1.20.1).
+     * Versões base: só Minecraft vanilla puro, sem mods (modpacks e perfis com loader são do usuário).
      * "latest" = última versão lançada do Minecraft.
      */
     static List<Profile> baseProfiles() {
         List<Profile> b = new ArrayList<>();
-        b.add(Profile.forge("pvp-189", "PvP 1.8.9 (Forge)", "1.8.9", "11.15.1.2318", 2048, "peppa"));
         b.add(vanilla("v189", "1.8.9", "1.8.9", 2048, "peppa"));
         b.add(vanilla("v1122", "1.12.2", "1.12.2", 3072, "george"));
         b.add(vanilla("v1144", "1.14.4", "1.14.4", 3072, "george"));
@@ -160,7 +159,6 @@ public final class Config {
         b.add(vanilla("v1201", "1.20.1", "1.20.1", 4096, "george"));
         b.add(vanilla("v1211", "1.21.1", "1.21.1", 4096, "peppa"));
         b.add(vanilla("vlatest", "Mais recente", Profile.LATEST, 4096, "peppa"));
-        b.add(Profile.forge("mods-1201", "Mods 1.20.1 (Forge)", "1.20.1", "47.2.0", 4096, "george"));
         return b;
     }
 
@@ -178,6 +176,7 @@ public final class Config {
     /** Versões base antigas (Forge/NeoForge por versão) que foram substituídas. */
     private static final List<String> OLD_BASES = List.of("forge-1122", "forge-1144", "forge-1165", "forge-1182",
             "neoforge-1211", "fabric-1211", "latest");
+    private static final List<String> REMOVED_V3 = List.of("pvp-189", "mods-1201");
 
     /** Perfis cujos mods automáticos precisam ser apagados na próxima abertura (ver {@link #cleanupAutoMods}). */
     private transient List<Profile> pendingCleanup = new ArrayList<>();
@@ -209,6 +208,16 @@ public final class Config {
             baseProfilesAdded.add("vanilla-v2");
             changed = true;
         }
+        // Só vanilla nas versões base: os perfis Forge "PvP 1.8.9" e "Mods 1.20.1" saem da lista
+        // (as pastas deles ficam no disco, com mundos e configs).
+        if (!baseProfilesAdded.contains("vanilla-v3")) {
+            profiles.removeIf(p -> p.id != null && REMOVED_V3.contains(p.id) && p.source == null);
+            lastProfileByMode.entrySet().removeIf(e -> e.getValue() != null && REMOVED_V3.contains(e.getValue()));
+            if (defaultServerProfile != null && REMOVED_V3.contains(defaultServerProfile)) defaultServerProfile = null;
+            for (ServerEntry s : servers) if (s.profileId != null && REMOVED_V3.contains(s.profileId)) s.profileId = null;
+            baseProfilesAdded.add("vanilla-v3");
+            changed = true;
+        }
         for (Profile base : baseProfiles()) {
             if (baseProfilesAdded.contains(base.id)) continue;
             if (profile(base.id) == null) profiles.add(base);
@@ -221,8 +230,8 @@ public final class Config {
             for (String id : order) if (profile(id) != null) sorted.add(profile(id));
             for (Profile p : profiles) if (!order.contains(p.id)) sorted.add(p);
             profiles = sorted;
-            lastProfileByMode.putIfAbsent("peppa", "pvp-189");
-            lastProfileByMode.putIfAbsent("george", "mods-1201");
+            lastProfileByMode.putIfAbsent("peppa", "v189");
+            lastProfileByMode.putIfAbsent("george", "v1201");
         }
         return changed;
     }

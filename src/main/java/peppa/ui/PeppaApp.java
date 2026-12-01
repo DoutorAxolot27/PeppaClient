@@ -229,7 +229,13 @@ public final class PeppaApp extends Application {
         accountChip.getStyleClass().add("account-chip");
         accountChip.setOnAction(e -> accountMenu().show(accountChip, javafx.geometry.Side.BOTTOM, 0, 6));
         accountChip.setTooltip(new Tooltip(t("home.switchAccount")));
-        HBox right = new HBox(12, updatePill, accountChip, modeSwitch);
+        // seletor de modo em cima, conta em uso logo embaixo
+        accountChip.setMaxWidth(Double.MAX_VALUE);
+        VBox modeAndAccount = new VBox(6, modeSwitch, accountChip);
+        modeAndAccount.setAlignment(Pos.CENTER_RIGHT);
+        modeAndAccount.setFillWidth(true);
+        modeAndAccount.setMaxWidth(Region.USE_PREF_SIZE);
+        HBox right = new HBox(12, updatePill, modeAndAccount);
         right.setAlignment(Pos.CENTER_RIGHT);
         right.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -765,8 +771,60 @@ public final class PeppaApp extends Application {
         return v;
     }
 
-    String profileIcon(Profile p) {
-        return p.source != null ? p.source : "george".equals(p.mode) ? "george" : "peppa";
+    ImageView iconView(Image img, double size) {
+        ImageView v = new ImageView(img);
+        v.setFitWidth(size);
+        v.setFitHeight(size);
+        v.setPreserveRatio(true);
+        v.setSmooth(true);
+        return v;
+    }
+
+    /** Logo do perfil: a escolhida pelo usuário; senão porco da Peppa (versões base) ou do George (o resto). */
+    Image profileIcon(Profile p) {
+        if (p.icon != null && !p.icon.isBlank()) {
+            Path f = Path.of(p.icon);
+            try {
+                String key = "file:" + f + "|" + Files.getLastModifiedTime(f).toMillis();
+                Image img = icons.computeIfAbsent(key, k -> new Image(f.toUri().toString(), 128, 128, true, true));
+                if (!img.isError()) return img;
+            } catch (Exception ignored) {
+                // arquivo sumiu: volta para o padrão
+            }
+        }
+        return icon(p.isBaseVanilla() ? "peppa" : "george");
+    }
+
+    /** Troca a logo de um perfil: copia a imagem para icons/ (assim não depende do arquivo original). */
+    void chooseProfileIcon(Profile p) {
+        FileChooser fc = new FileChooser();
+        fc.setTitle(t("profile.icon.choose"));
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("profile.icon.filter"), "*.png", "*.jpg", "*.jpeg", "*.gif"));
+        File f = fc.showOpenDialog(stage);
+        if (f == null) return;
+        Image test = new Image(f.toURI().toString());
+        if (test.isError()) {
+            alert(t("profile.icon.choose"), t("profile.icon.invalid"));
+            return;
+        }
+        try {
+            Path dir = dirs.root.resolve("icons");
+            Files.createDirectories(dir);
+            String ext = f.getName().replaceAll("^.*(\\.[A-Za-z]+)$", "$1").toLowerCase();
+            Path target = dir.resolve(p.id + ext);
+            Files.copy(f.toPath(), target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            p.icon = target.toString();
+            save();
+            refreshAll();
+        } catch (Exception e) {
+            alert(t("profile.icon.choose"), t("common.error", e.getMessage()));
+        }
+    }
+
+    void resetProfileIcon(Profile p) {
+        p.icon = null;
+        save();
+        refreshAll();
     }
 
     Progress progress() {

@@ -36,6 +36,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Everything in the modpack editor:** tabs for **Mods, Shaders, Resource packs, Data packs and Maps**, with sorting (relevance, downloads, newest, updated) and a category filter.
 - **Your data is protected:** only one Peppa Client can be open per data folder, `config.json` gets automatic backups in `backups/`, and each profile keeps a copy of itself in its folder, so lost profiles and wardrobe skins come back on their own.
 - **Wardrobe synced with a folder:** **Open folder** opens the skins folder, drop `.png` files there (subfolders too) and they show up on their own. Folders to organize, **Move to folder** in the ⋯ menu, search, arm model filter and sorting.
+- **Logos:** base versions use Peppa's red pig, modpacks and other profiles use George's blue pig. Click a modpack's logo to change it.
 
 ### Running
 
@@ -101,9 +102,9 @@ The **Novo perfil** (New profile) button in the Jogar (Play) tab creates a profi
 
 ```powershell
 .\build\install\PeppaClient\bin\PeppaClient.bat --javas
-.\build\install\PeppaClient\bin\PeppaClient.bat --install mods-1201
-.\build\install\PeppaClient\bin\PeppaClient.bat --launch mods-1201 --account Peppa --until "Sound engine started"
-.\build\install\PeppaClient\bin\PeppaClient.bat --home "C:\Folder With Spaces" --launch pvp-189
+.\build\install\PeppaClient\bin\PeppaClient.bat --install v1201
+.\build\install\PeppaClient\bin\PeppaClient.bat --launch v1201 --account Peppa --until "Sound engine started"
+.\build\install\PeppaClient\bin\PeppaClient.bat --home "C:\Folder With Spaces" --launch v189
 .\build\install\PeppaClient\bin\PeppaClient.bat --import "C:\Downloads\pack.mrpack"
 .\build\install\PeppaClient\bin\PeppaClient.bat --login-microsoft
 .\build\install\PeppaClient\bin\PeppaClient.bat --create-pack "My Pack" --mc 1.20.1 --loader fabric
@@ -129,12 +130,10 @@ The **Novo perfil** (New profile) button in the Jogar (Play) tab creates a profi
 
 | Id | Version | Java |
 | --- | --- | --- |
-| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 (PvP) | 8 |
 | `v189` · `v1122` · `v1144` · `v1165` | 1.8.9 · 1.12.2 · 1.14.4 · 1.16.5 (Vanilla) | 8 |
 | `v1182` · `v1201` | 1.18.2 · 1.20.1 (Vanilla) | 17 |
 | `v1211` | 1.21.1 (Vanilla) | 21 |
 | `vlatest` | Latest Minecraft release (Vanilla) | 25 |
-| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 |
 
 Base versions are plain vanilla Minecraft, with no mods. `vlatest` always follows the newest Minecraft release. If you remove a base version it won't come back on its own.
 
@@ -183,6 +182,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Tudo no editor de modpack:** abas de **Mods, Shaders, Texturas, Data packs e Mapas**, com ordem (relevância, downloads, novos, atualizados) e filtro de categoria.
 - **Seus dados protegidos:** só um Peppa Client aberto por pasta de dados, backups automáticos do `config.json` em `backups/`, e cada perfil guarda uma cópia de si na própria pasta: perfis e skins do guarda-roupa que sumirem voltam sozinhos.
 - **Guarda-roupa ligado a uma pasta:** **Abrir pasta** abre a pasta das skins, jogue os `.png` lá (com subpastas também) e eles aparecem sozinhos. Pastas para organizar, **Mover para pasta** no menu ⋯, pesquisa, filtro de braços e ordem.
+- **Logos:** versões base com o porco vermelho da Peppa, modpacks e outros perfis com o porco azul do George. Clique na logo de um modpack para trocar.
 
 ### Rodar
 
@@ -248,9 +248,9 @@ O botão **Novo perfil**, na aba Jogar, cria um perfil de qualquer versão do Mi
 
 ```powershell
 .\build\install\PeppaClient\bin\PeppaClient.bat --javas
-.\build\install\PeppaClient\bin\PeppaClient.bat --install mods-1201
-.\build\install\PeppaClient\bin\PeppaClient.bat --launch mods-1201 --account Peppa --until "Sound engine started"
-.\build\install\PeppaClient\bin\PeppaClient.bat --home "C:\Pasta Com Espaços" --launch pvp-189
+.\build\install\PeppaClient\bin\PeppaClient.bat --install v1201
+.\build\install\PeppaClient\bin\PeppaClient.bat --launch v1201 --account Peppa --until "Sound engine started"
+.\build\install\PeppaClient\bin\PeppaClient.bat --home "C:\Pasta Com Espaços" --launch v189
 .\build\install\PeppaClient\bin\PeppaClient.bat --import "C:\Downloads\pack.mrpack"
 .\build\install\PeppaClient\bin\PeppaClient.bat --login-microsoft
 .\build\install\PeppaClient\bin\PeppaClient.bat --create-pack "Meu Pack" --mc 1.20.1 --loader fabric
@@ -276,12 +276,10 @@ O botão **Novo perfil**, na aba Jogar, cria um perfil de qualquer versão do Mi
 
 | Id | Versão | Java |
 | --- | --- | --- |
-| `pvp-189` | 1.8.9 + Forge 11.15.1.2318 (PvP) | 8 |
 | `v189` · `v1122` · `v1144` · `v1165` | 1.8.9 · 1.12.2 · 1.14.4 · 1.16.5 (Vanilla) | 8 |
 | `v1182` · `v1201` | 1.18.2 · 1.20.1 (Vanilla) | 17 |
 | `v1211` | 1.21.1 (Vanilla) | 21 |
 | `vlatest` | Versão mais recente do Minecraft (Vanilla) | 25 |
-| `mods-1201` | 1.20.1 + Forge 47.2.0 | 17 |
 
 As versões base são o Minecraft vanilla puro, sem mods. `vlatest` sempre acompanha a versão mais nova do Minecraft. Se você remover uma versão base, ela não volta sozinha.
 

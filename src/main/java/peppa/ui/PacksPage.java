@@ -1,5 +1,10 @@
 package peppa.ui;
 
+import javafx.scene.layout.StackPane;
+import javafx.scene.image.ImageView;
+import javafx.scene.control.Tooltip;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.ContextMenu;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -117,7 +122,21 @@ final class PacksPage implements Page {
                 app.show("home");
                 app.play(null);
             });
-            HBox row = new HBox(12, app.iconView(app.profileIcon(p), 42), text, gap, play);
+            // Clicar na logo troca a imagem do modpack (ou volta para o porco do George)
+            ImageView logo = app.iconView(app.profileIcon(p), 42);
+            StackPane logoBox = new StackPane(logo);
+            logoBox.setMinSize(42, 42);
+            logoBox.setStyle("-fx-cursor: hand;");
+            Tooltip.install(logoBox, new Tooltip(t("profile.icon.change")));
+            logoBox.setOnMouseClicked(e -> {
+                MenuItem change = new MenuItem(t("profile.icon.change"));
+                change.setOnAction(x -> app.chooseProfileIcon(p));
+                MenuItem reset = new MenuItem(t("profile.icon.reset"));
+                reset.setDisable(p.icon == null);
+                reset.setOnAction(x -> app.resetProfileIcon(p));
+                new ContextMenu(change, reset).show(logoBox, javafx.geometry.Side.BOTTOM, 0, 4);
+            });
+            HBox row = new HBox(12, logoBox, text, gap, play);
             if (custom) {
                 Button edit = new Button(t("pack.edit"));
                 edit.setOnAction(e -> app.editPack(p));

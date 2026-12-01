@@ -68,19 +68,20 @@ class CoreTest {
     void configIsSharedAndRemembered(@TempDir Path tmp) throws Exception {
         Dirs dirs = new Dirs(tmp.resolve("pasta com espaços"));
         Config c = Config.load(dirs);
-        assertNotNull(c.profile("pvp-189"));
-        assertNotNull(c.profile("mods-1201"));
+        assertNotNull(c.profile("v189"));
+        assertNull(c.profile("pvp-189")); // só vanilla nas versões base
+        assertNull(c.profile("mods-1201"));
         Account a = c.addOffline("Peppa");
         c.selectedAccount = a.uuid;
-        c.profile("mods-1201").javaPath = "C:\\Java\\bin\\java.exe";
-        c.lastProfileByMode.put("george", "mods-1201");
+        c.profile("v1201").javaPath = "C:\\Java\\bin\\java.exe";
+        c.lastProfileByMode.put("george", "v1201");
         c.save(dirs);
 
         Config again = Config.load(dirs);
         assertEquals("Peppa", again.selectedAccountOrFirst().username);
-        assertEquals("C:\\Java\\bin\\java.exe", again.profile("mods-1201").javaPath);
-        assertEquals("mods-1201", again.profileForMode("george").id);
-        assertEquals("pvp-189", again.profileForMode("peppa").id);
+        assertEquals("C:\\Java\\bin\\java.exe", again.profile("v1201").javaPath);
+        assertEquals("v1201", again.profileForMode("george").id);
+        assertEquals("v189", again.profileForMode("peppa").id);
         assertTrue(Files.exists(dirs.config()));
     }
 
@@ -157,5 +158,21 @@ class CoreTest {
         b[16] = (byte) (w >>> 24); b[17] = (byte) (w >>> 16); b[18] = (byte) (w >>> 8); b[19] = (byte) w;
         b[20] = (byte) (h >>> 24); b[21] = (byte) (h >>> 16); b[22] = (byte) (h >>> 8); b[23] = (byte) h;
         return b;
+    }
+
+    /** Configs antigas: os perfis Forge base (PvP 1.8.9 e Mods 1.20.1) saem, os do usuário ficam. */
+    @Test
+    void oldForgeBasesAreRemoved(@TempDir Path tmp) throws Exception {
+        Dirs dirs = new Dirs(tmp);
+        Files.createDirectories(tmp);
+        Files.writeString(dirs.config(), "{\"profiles\":[{\"id\":\"pvp-189\",\"name\":\"PvP 1.8.9 (Forge)\",\"mcVersion\":\"1.8.9\",\"loader\":\"forge\"},"
+                + "{\"id\":\"meu\",\"name\":\"Meu\",\"mcVersion\":\"1.20.1\",\"loader\":\"forge\",\"source\":\"custom\"}],"
+                + "\"lastProfileByMode\":{\"peppa\":\"pvp-189\"},"
+                + "\"baseProfilesAdded\":[\"optimized-v1\",\"vanilla-v2\",\"pvp-189\",\"mods-1201\"]}");
+        Config c = Config.load(dirs);
+        assertNull(c.profile("pvp-189"));
+        assertNotNull(c.profile("meu"));
+        assertNotNull(c.profile("v189"));
+        assertEquals("v189", c.profileForMode("peppa").id);
     }
 }

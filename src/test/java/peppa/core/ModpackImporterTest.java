@@ -98,7 +98,7 @@ class ModpackImporterTest {
         Dirs dirs = new Dirs(tmp.resolve("d"));
         Config cfg = Config.load(dirs);
         assertEquals(ModpackImporter.Source.ZIP, ModpackImporter.detect(pack));
-        var r = new ModpackImporter(dirs, new Downloader()).importPack(pack, cfg, cfg.profile("mods-1201"), Progress.CONSOLE);
+        var r = new ModpackImporter(dirs, new Downloader()).importPack(pack, cfg, Profile.forge("f1201", "Forge 1.20.1", "1.20.1", "47.2.0", 4096, "george"), Progress.CONSOLE);
         assertEquals("1.20.1", r.profile().mcVersion);
         assertEquals("forge", r.profile().loader);
         assertTrue(Files.exists(r.profile().gameDir(dirs).resolve("mods/a.jar")));

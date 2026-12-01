@@ -29,6 +29,13 @@ public final class Profile {
     public String gameDir;
     /** Modo em que o perfil aparece primeiro: "peppa" ou "george". Os dois veem todos os perfis. */
     public String mode = "peppa";
+    /** Ícone escolhido pelo usuário (imagem dentro de icons/). Vazio = porco padrão. */
+    public String icon;
+
+    /** Versão base (vanilla puro, do launcher): porco da Peppa. O resto (modpacks, loaders): porco do George. */
+    public boolean isBaseVanilla() {
+        return source == null && !hasLoader();
+    }
 
     public Profile() {}
 
