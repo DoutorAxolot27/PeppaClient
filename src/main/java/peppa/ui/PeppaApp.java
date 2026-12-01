@@ -782,6 +782,9 @@ public final class PeppaApp extends Application {
 
     /** Logo do perfil: a escolhida pelo usuário; senão porco da Peppa (versões base) ou do George (o resto). */
     Image profileIcon(Profile p) {
+        if (p.icon != null && p.icon.startsWith(IconPicker.BUILTIN_PREFIX)) {
+            return icon(p.icon.substring(IconPicker.BUILTIN_PREFIX.length()));
+        }
         if (p.icon != null && !p.icon.isBlank()) {
             Path f = Path.of(p.icon);
             try {
@@ -795,29 +798,11 @@ public final class PeppaApp extends Application {
         return icon(p.isBaseVanilla() ? "peppa" : "george");
     }
 
-    /** Troca a logo de um perfil: copia a imagem para icons/ (assim não depende do arquivo original). */
+    /** Abre a janela de ícones (como a do Prism): escolher, adicionar, remover, abrir a pasta. */
     void chooseProfileIcon(Profile p) {
-        FileChooser fc = new FileChooser();
-        fc.setTitle(t("profile.icon.choose"));
-        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("profile.icon.filter"), "*.png", "*.jpg", "*.jpeg", "*.gif"));
-        File f = fc.showOpenDialog(stage);
-        if (f == null) return;
-        Image test = new Image(f.toURI().toString());
-        if (test.isError()) {
-            alert(t("profile.icon.choose"), t("profile.icon.invalid"));
-            return;
-        }
-        try {
-            Path dir = dirs.root.resolve("icons");
-            Files.createDirectories(dir);
-            String ext = f.getName().replaceAll("^.*(\\.[A-Za-z]+)$", "$1").toLowerCase();
-            Path target = dir.resolve(p.id + ext);
-            Files.copy(f.toPath(), target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            p.icon = target.toString();
+        if (IconPicker.pick(this, p)) {
             save();
             refreshAll();
-        } catch (Exception e) {
-            alert(t("profile.icon.choose"), t("common.error", e.getMessage()));
         }
     }
 

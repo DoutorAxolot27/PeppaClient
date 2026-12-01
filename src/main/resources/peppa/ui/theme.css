@@ -212,3 +212,9 @@
     -fx-border-radius: 16; -fx-text-fill: -muted; -fx-padding: 5 13 5 13; -fx-cursor: hand; }
 .kind-tab:hover { -fx-text-fill: -text; -fx-border-color: rgba(127,71,255,0.7); }
 .kind-tab:selected { -fx-background-color: rgba(127,71,255,0.28); -fx-border-color: -purple; -fx-text-fill: white; }
+
+/* janela de ícones (estilo Prism) */
+.icon-tile { -fx-background-color: rgba(0,0,0,0.18); -fx-background-radius: 10; -fx-border-color: transparent;
+    -fx-border-width: 2; -fx-border-radius: 10; -fx-padding: 6; -fx-cursor: hand; }
+.icon-tile:hover { -fx-background-color: rgba(127,71,255,0.18); }
+.icon-tile.selected { -fx-background-color: rgba(127,71,255,0.3); -fx-border-color: -purple; }
