@@ -36,6 +36,15 @@ public final class GameLauncher {
     public static final String NAME = "PeppaClient";
     /** Versão do launcher; ver {@link AppInfo#VERSION}. */
     public static final String VERSION = AppInfo.VERSION;
+
+    /**
+     * Os mesmos ajustes do Java que o launcher oficial da Mojang usa: coletor G1 com pausas curtas.
+     * Sem isso o Java 8 usa o coletor antigo, que congela o jogo por instantes (as "travadinhas").
+     * Funciona do Java 8 ao 25.
+     */
+    static final List<String> PERFORMANCE_FLAGS = List.of(
+            "-XX:+UnlockExperimentalVMOptions", "-XX:+UseG1GC", "-XX:G1NewSizePercent=20",
+            "-XX:G1ReservePercent=20", "-XX:MaxGCPauseMillis=50", "-XX:G1HeapRegionSize=32M");
     private static final Pattern VAR = Pattern.compile("\\$\\{([A-Za-z0-9_]+)}");
 
     /** Linha de saída que indica que o Forge/Fabric não conseguiu carregar os mods (ex.: dependência faltando). */
@@ -144,7 +153,8 @@ public final class GameLauncher {
         List<String> cmd = new ArrayList<>();
         cmd.add(java.executable().toString());
         cmd.add("-Xmx" + p.maxMemoryMb + "M");
-        cmd.add("-Xms" + Math.min(512, p.maxMemoryMb) + "M");
+        cmd.add("-Xms" + Math.min(1024, p.maxMemoryMb) + "M");
+        cmd.addAll(PERFORMANCE_FLAGS);
         JsonObject args = Json.obj(v, "arguments");
         if (args != null && Json.arr(args, "jvm") != null) {
             cmd.addAll(expand(Json.arr(args, "jvm"), vars));

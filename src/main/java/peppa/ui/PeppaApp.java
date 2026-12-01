@@ -844,11 +844,42 @@ public final class PeppaApp extends Application {
         ui(() -> status.setText(s));
     }
 
+    /**
+     * Linhas do log juntam aqui e vão para a tela no máximo 4 vezes por segundo. Antes era uma atualização
+     * da tela por linha: com o jogo mandando centenas de linhas (o Hypixel na 1.8.9 gera erros sem parar),
+     * o launcher gastava processador que o jogo precisava.
+     */
+    private final StringBuilder pendingLog = new StringBuilder();
+    private boolean logFlushScheduled;
+
     void log(String line) {
-        ui(() -> {
-            if (logArea.getLength() > 200_000) logArea.deleteText(0, 100_000);
-            logArea.appendText(line + "\n");
-        });
+        synchronized (pendingLog) {
+            if (pendingLog.length() < 400_000) pendingLog.append(line).append('\n');
+            if (logFlushScheduled) return;
+            logFlushScheduled = true;
+        }
+        Thread t = new Thread(() -> {
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException ignored) {
+            }
+            ui(this::flushLog);
+        }, "peppa-log-flush");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void flushLog() {
+        String text;
+        synchronized (pendingLog) {
+            text = pendingLog.toString();
+            pendingLog.setLength(0);
+            logFlushScheduled = false;
+        }
+        if (text.isEmpty()) return;
+        if (text.length() > 150_000) text = text.substring(text.length() - 150_000);
+        if (logArea.getLength() + text.length() > 200_000) logArea.deleteText(0, Math.min(logArea.getLength(), 100_000 + text.length()));
+        logArea.appendText(text);
     }
 
     void save() {
