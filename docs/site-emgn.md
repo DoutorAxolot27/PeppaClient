@@ -13,9 +13,10 @@ O usuário quer um **site grande do conglomerado EMGN**, não só da APSO Studio
 2. Quais empresas, estúdios e marcas fazem parte (além da APSO Studio) e o que cada uma faz.
 3. Logo e cores do EMGN (se não tiver, propor 2–3 opções; as cores da APSO/Peppa ficam na área da APSO).
 4. Páginas que ele quer além do básico (ex.: sobre, equipe, notícias, contato, trabalhe conosco, loja).
-5. Domínio: recomendado **um domínio só para o grupo** (ex.: `emgn.com.br` no registro.br, pago com Pix) e
-   **subdomínios grátis** para cada marca: `apso.emgn.com.br`, `peppa.emgn.com.br`, `conta.emgn.com.br`.
-   Conferir no registro.br se o nome está livre antes.
+5. Domínio: o usuário quer **internacional (sem .br)** e **um domínio só para o grupo**, com **subdomínios grátis**
+   para cada marca (ex.: `apso.emgngroup.com`, `peppa.emgngroup.com`, `conta.emgngroup.com`).
+   Em 2026-12-01: `emgn.com` e `emgn.net` já são de outra pessoa; `emgngroup.com`, `emgnglobal.com`,
+   `emgnstudios.com`, `emgn.co`, `emgn.dev` e `emgn.io` estavam livres. Confirmar qual ele comprou.
 6. Se a conta (hoje "Conta APSO") deve virar **"Conta EMGN"** para todo o grupo. O banco já é genérico
    (status online por app), então só muda o nome nas telas.
 
