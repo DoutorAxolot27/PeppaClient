@@ -28,11 +28,16 @@ public final class AuthCallback {
     private AuthCallback() {}
 
     /** Começa a esperar o clique no link (ou troca quem recebe, se já estava esperando). */
-    public static synchronized boolean listen(Consumer<Map<String, String>> onResult) {
+    public static boolean listen(Consumer<Map<String, String>> onResult) {
+        return listen(PORT, onResult);
+    }
+
+    /** port: só os testes usam outra porta (a de verdade precisa estar liberada no Supabase). */
+    static synchronized boolean listen(int port, Consumer<Map<String, String>> onResult) {
         listener = onResult;
         if (server != null) return true;
         try {
-            HttpServer s = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 0);
+            HttpServer s = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
             s.createContext("/apso", ex -> {
                 String path = ex.getRequestURI().getPath();
                 if ("POST".equals(ex.getRequestMethod()) && path.endsWith("/done")) {
