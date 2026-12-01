@@ -218,3 +218,13 @@
     -fx-border-width: 2; -fx-border-radius: 10; -fx-padding: 6; -fx-cursor: hand; }
 .icon-tile:hover { -fx-background-color: rgba(127,71,255,0.18); }
 .icon-tile.selected { -fx-background-color: rgba(127,71,255,0.3); -fx-border-color: -purple; }
+
+/* seleção de várias skins no guarda-roupa */
+.select-dot { -fx-min-width: 22; -fx-min-height: 22; -fx-max-width: 22; -fx-max-height: 22; -fx-alignment: center;
+    -fx-background-color: rgba(0,0,0,0.45); -fx-background-radius: 11; -fx-border-color: rgba(255,255,255,0.35);
+    -fx-border-radius: 11; -fx-border-width: 1.5; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 12; -fx-cursor: hand; }
+.select-dot:hover { -fx-border-color: -purple; }
+.select-dot.on { -fx-background-color: -purple; -fx-border-color: white; }
+.row-card.picked { -fx-border-color: -purple; -fx-border-width: 2; -fx-border-radius: 12; -fx-background-color: rgba(127,71,255,0.18); }
+.selection-bar { -fx-background-color: rgba(127,71,255,0.16); -fx-background-radius: 12; -fx-padding: 8 10 8 12;
+    -fx-border-color: rgba(127,71,255,0.5); -fx-border-radius: 12; }

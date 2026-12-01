@@ -24,6 +24,7 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
@@ -72,6 +73,12 @@ final class SkinsPage implements Page {
     private String currentFolder;
     /** Miniaturas já desenhadas (arquivo + modelo + data): 100+ skins redesenham rápido ao pesquisar. */
     private final Map<String, Image> thumbs = new HashMap<>();
+    /** Skins marcadas (pelo arquivo) para mover, mudar os braços ou apagar de uma vez. */
+    private final java.util.Set<String> selection = new java.util.LinkedHashSet<>();
+    private String lastPicked;
+    private List<Config.WardrobeItem> visibleItems = List.of();
+    private final FlowPane selectionBar = new FlowPane(8, 8);
+    private final Label selectionCount = new Label();
 
     SkinsPage(PeppaApp app) {
         this.app = app;
@@ -198,7 +205,30 @@ final class SkinsPage implements Page {
 
         // --- copiar de um jogador
         HBox copyRow = new HBox(8, search, go);
-        VBox wardrobe = new VBox(10, top, filters, folderBar, scroll, copyRow, searchStatus, dropHint);
+        // --- barra de ações para as skins selecionadas (aparece quando marca alguma)
+        selectionCount.getStyleClass().add("item-title");
+        selectionCount.setMinWidth(Region.USE_PREF_SIZE);
+        selectionCount.setPadding(new Insets(0, 8, 0, 0));
+        Button moveSel = new Button(t("skins.moveTo") + " ▾");
+        moveSel.setOnAction(e -> bulkMoveMenu().show(moveSel, Side.BOTTOM, 0, 4));
+        Button modelSel = new Button(t("skins.model") + " ▾");
+        modelSel.setOnAction(e -> bulkModelMenu().show(modelSel, Side.BOTTOM, 0, 4));
+        Button delSel = new Button(t("skins.bulk.delete"));
+        delSel.getStyleClass().add("red");
+        delSel.setOnAction(e -> deleteMany());
+        Button allSel = new Button(t("skins.selectAll"));
+        allSel.setOnAction(e -> selectAllVisible());
+        Button clearSel = new Button(t("skins.clearSelection"));
+        clearSel.setOnAction(e -> clearSelection());
+        selectionBar.getChildren().setAll(selectionCount, allSel, clearSel, moveSel, modelSel, delSel);
+        selectionBar.setAlignment(Pos.CENTER_LEFT);
+        selectionBar.setRowValignment(javafx.geometry.VPos.CENTER);
+        selectionBar.getStyleClass().add("selection-bar");
+        for (javafx.scene.Node node : selectionBar.getChildren()) if (node instanceof Button bb) bb.setMinWidth(Region.USE_PREF_SIZE);
+        selectionBar.setVisible(false);
+        selectionBar.setManaged(false);
+
+        VBox wardrobe = new VBox(10, top, filters, folderBar, selectionBar, scroll, copyRow, searchStatus, dropHint);
         wardrobe.getStyleClass().add("card");
         HBox.setHgrow(wardrobe, Priority.ALWAYS);
         wardrobe.setOnDragOver(e -> {
@@ -528,8 +558,167 @@ final class SkinsPage implements Page {
             card.getStyleClass().add("row-card");
             card.setPrefWidth(150);
             card.setMinHeight(230);
-            if (wearing) card.setStyle("-fx-border-color: #ff1654; -fx-border-width: 2; -fx-border-radius: 12;");
-            closet.getChildren().add(card);
+            boolean picked = selection.contains(it.file);
+            if (picked) card.getStyleClass().add("picked");
+            else if (wearing) card.setStyle("-fx-border-color: #ff1654; -fx-border-width: 2; -fx-border-radius: 12;");
+            // bolinha de seleção no canto (Ctrl+clique no card também marca)
+            Label dot = new Label(picked ? "✓" : "");
+            dot.getStyleClass().add("select-dot");
+            if (picked) dot.getStyleClass().add("on");
+            Tooltip.install(dot, new Tooltip(t("skins.select.tip")));
+            dot.setOnMouseClicked(e -> {
+                toggleSelect(it, e.isShiftDown(), shownItems);
+                e.consume();
+            });
+            card.setOnMouseClicked(e -> {
+                if (e.isControlDown() || e.isShiftDown() || !selection.isEmpty()) toggleSelect(it, e.isShiftDown(), shownItems);
+            });
+            StackPane cell = new StackPane(card, dot);
+            StackPane.setAlignment(dot, Pos.TOP_RIGHT);
+            StackPane.setMargin(dot, new Insets(8, 8, 0, 0));
+            closet.getChildren().add(cell);
+        }
+        visibleItems = shownItems;
+        updateSelectionBar();
+    }
+
+    // ---------------------------------------------------------------- seleção de várias skins
+
+    private void toggleSelect(Config.WardrobeItem it, boolean range, List<Config.WardrobeItem> shownItems) {
+        if (range && lastPicked != null) {
+            // Shift: marca tudo entre a última marcada e esta
+            int a = -1, b = -1;
+            for (int i = 0; i < shownItems.size(); i++) {
+                if (shownItems.get(i).file.equals(lastPicked)) a = i;
+                if (shownItems.get(i) == it) b = i;
+            }
+            if (a >= 0 && b >= 0) {
+                for (int i = Math.min(a, b); i <= Math.max(a, b); i++) selection.add(shownItems.get(i).file);
+                lastPicked = it.file;
+                renderCloset();
+                return;
+            }
+        }
+        if (!selection.remove(it.file)) selection.add(it.file);
+        lastPicked = it.file;
+        renderCloset();
+    }
+
+    private List<Config.WardrobeItem> selectedItems() {
+        return app.cfg.wardrobe.stream().filter(w -> w.file != null && selection.contains(w.file)).toList();
+    }
+
+    private void updateSelectionBar() {
+        selection.removeIf(f -> app.cfg.wardrobe.stream().noneMatch(w -> f.equals(w.file)));
+        int n = selection.size();
+        selectionBar.setVisible(n > 0);
+        selectionBar.setManaged(n > 0);
+        selectionCount.setText(t("skins.selected", String.valueOf(n)));
+    }
+
+    private void selectAllVisible() {
+        for (Config.WardrobeItem w : visibleItems) selection.add(w.file);
+        renderCloset();
+    }
+
+    private void clearSelection() {
+        selection.clear();
+        lastPicked = null;
+        renderCloset();
+    }
+
+    private ContextMenu bulkMoveMenu() {
+        ContextMenu m = new ContextMenu();
+        MenuItem none = new MenuItem(t("skins.folder.none"));
+        none.setOnAction(e -> moveMany(""));
+        m.getItems().add(none);
+        for (String f : app.skins.wardrobeFolders()) {
+            MenuItem mi = new MenuItem("📁 " + f.replace("/", " › "));
+            mi.setOnAction(e -> moveMany(f));
+            m.getItems().add(mi);
+        }
+        m.getItems().add(new SeparatorMenuItem());
+        MenuItem fresh = new MenuItem("+ " + t("skins.folder.new"));
+        fresh.setOnAction(e -> {
+            TextInputDialog d = new TextInputDialog();
+            app.style(d);
+            d.setTitle(t("skins.folder.new"));
+            d.setHeaderText(t("skins.folder.new.header"));
+            d.setContentText(t("skins.folder.new.label"));
+            d.showAndWait().map(String::trim).filter(s -> !s.isBlank()).ifPresent(this::moveMany);
+        });
+        m.getItems().add(fresh);
+        return m;
+    }
+
+    private ContextMenu bulkModelMenu() {
+        ContextMenu m = new ContextMenu();
+        for (String model : new String[]{null, "classic", "slim"}) {
+            MenuItem mi = new MenuItem(modelName(model));
+            mi.setOnAction(e -> {
+                List<Config.WardrobeItem> items = selectedItems();
+                for (Config.WardrobeItem w : items) w.model = model;
+                app.save();
+                app.status(t("skins.bulk.model", String.valueOf(items.size()), modelName(model)));
+                app.refreshAll();
+                renderCloset();
+            });
+            m.getItems().add(mi);
+        }
+        return m;
+    }
+
+    private void moveMany(String folder) {
+        List<Config.WardrobeItem> items = selectedItems();
+        int ok = 0;
+        try {
+            Files.createDirectories(app.skins.wardrobeFolder(folder));
+        } catch (Exception ignored) {
+        }
+        for (Config.WardrobeItem w : items) {
+            try {
+                String old = app.skins.moveToFolder(w, folder);
+                for (Account acc : app.cfg.accounts) if (old.equals(acc.skinPath)) acc.skinPath = w.file;
+                ok++;
+            } catch (Exception e) {
+                app.log("Mover skin " + w.name + ": " + e.getMessage());
+            }
+        }
+        app.save();
+        selection.clear();
+        app.status(t("skins.bulk.moved", String.valueOf(ok), folder.isEmpty() ? t("skins.folder.none") : folder));
+        app.refreshAll();
+        renderCloset();
+    }
+
+    /** Apaga as selecionadas: os arquivos vão para a Lixeira (dá para recuperar). */
+    private void deleteMany() {
+        List<Config.WardrobeItem> items = selectedItems();
+        if (items.isEmpty()) return;
+        if (!app.confirm(t("skins.bulk.delete"), t("skins.bulk.delete.text", String.valueOf(items.size())))) return;
+        for (Config.WardrobeItem w : items) {
+            for (Account acc : app.cfg.accounts) if (w.file.equals(acc.skinPath)) acc.skinPath = null;
+            app.cfg.wardrobe.remove(w);
+            trash(w);
+        }
+        app.save();
+        selection.clear();
+        app.status(t("skins.bulk.deleted", String.valueOf(items.size())));
+        app.refreshAll();
+        shown();
+    }
+
+    /** Manda o arquivo da skin para a Lixeira; se o sistema não tiver Lixeira, apaga. */
+    private void trash(Config.WardrobeItem w) {
+        try {
+            java.io.File f = Path.of(w.file).toFile();
+            if (!f.toPath().toAbsolutePath().normalize().startsWith(app.skins.wardrobeDir().toAbsolutePath().normalize())) return;
+            if (java.awt.Desktop.isDesktopSupported()
+                    && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.MOVE_TO_TRASH)
+                    && java.awt.Desktop.getDesktop().moveToTrash(f)) return;
+            app.skins.deleteFromWardrobe(w);
+        } catch (Exception e) {
+            app.log("Apagar skin " + w.name + ": " + e.getMessage());
         }
     }
 
@@ -591,10 +780,7 @@ final class SkinsPage implements Page {
         if (!app.confirm(t("skins.removeFromCloset"), t("skins.remove.text", it.name))) return;
         for (Account acc : app.cfg.accounts) if (it.file != null && it.file.equals(acc.skinPath)) acc.skinPath = null;
         app.cfg.wardrobe.remove(it);
-        try {
-            app.skins.deleteFromWardrobe(it);
-        } catch (Exception ignored) {
-        }
+        trash(it);
         app.save();
         app.refreshAll();
         shown();

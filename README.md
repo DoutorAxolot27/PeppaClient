@@ -36,6 +36,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Everything in the modpack editor:** tabs for **Mods, Shaders, Resource packs, Data packs and Maps**, with sorting (relevance, downloads, newest, updated) and a category filter.
 - **Your data is protected:** only one Peppa Client can be open per data folder, `config.json` gets automatic backups in `backups/`, and each profile keeps a copy of itself in its folder, so lost profiles and wardrobe skins come back on their own.
 - **Wardrobe synced with a folder:** **Open folder** opens the skins folder, drop `.png` files there (subfolders too) and they show up on their own. Folders to organize, **Move to folder** in the ⋯ menu, search, arm model filter and sorting.
+- **Select several skins:** a circle on each card (Shift for a range) and a bar to move them to a folder, change the arm model or delete them (to the Recycle Bin) all at once.
 - **Logos:** base versions use Peppa's red pig, modpacks and other profiles use George's blue pig. Click a modpack's logo to open the icon window (like Prism's): your images in a grid, search, add, remove and open the icons folder.
 
 ### Running
@@ -182,6 +183,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Tudo no editor de modpack:** abas de **Mods, Shaders, Texturas, Data packs e Mapas**, com ordem (relevância, downloads, novos, atualizados) e filtro de categoria.
 - **Seus dados protegidos:** só um Peppa Client aberto por pasta de dados, backups automáticos do `config.json` em `backups/`, e cada perfil guarda uma cópia de si na própria pasta: perfis e skins do guarda-roupa que sumirem voltam sozinhos.
 - **Guarda-roupa ligado a uma pasta:** **Abrir pasta** abre a pasta das skins, jogue os `.png` lá (com subpastas também) e eles aparecem sozinhos. Pastas para organizar, **Mover para pasta** no menu ⋯, pesquisa, filtro de braços e ordem.
+- **Selecionar várias skins:** bolinha em cada card (Shift marca um intervalo) e uma barra para mover para uma pasta, trocar o modelo dos braços ou apagar (vai para a Lixeira) todas de uma vez.
 - **Logos:** versões base com o porco vermelho da Peppa, modpacks e outros perfis com o porco azul do George. Clique na logo de um modpack para abrir a janela de ícones (como a do Prism): suas imagens em grade, pesquisa, adicionar, remover e abrir a pasta de ícones.
 
 ### Rodar
