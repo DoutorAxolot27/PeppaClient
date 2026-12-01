@@ -17,10 +17,13 @@ O usuário quer um **site grande do conglomerado EMGN**, não só da APSO Studio
    para cada marca (ex.: `apso.emgngroup.com`, `peppa.emgngroup.com`, `conta.emgngroup.com`).
    Em 2026-12-01: `emgn.com` e `emgn.net` já são de outra pessoa; `emgngroup.com`, `emgnglobal.com`,
    `emgnstudios.com`, `emgn.co`, `emgn.dev` e `emgn.io` estavam livres. Confirmar qual ele comprou.
-   **Decisão do usuário (2026-12-01):** comprar **`emgngroup.com`** (site do grupo) e **`apsostudio.com`** (site da
-   APSO, endereço principal), na Hostinger. `apso.emgngroup.com` deve **redirecionar** para `apsostudio.com`
-   (GitHub Pages aceita um domínio por repositório; o outro endereço vira redirecionamento 301). Outras marcas
-   (ex.: `dotohoz`, `studio`) começam como subdomínios de `emgngroup.com`.
+   **Decisão do usuário (2026-12-01):** os domínios ficaram caros para agora. **Começar de graça no GitHub Pages**
+   (`doutoraxolot27.github.io/...`, um repositório por site) e comprar domínio depois, quando o site estiver pronto.
+   Plano para quando comprar: **um domínio só, `emgngroup.com`**, com as marcas em subdomínios
+   (`apso.emgngroup.com`, `dotohoz.emgngroup.com`…); `apsostudio.com` só mais tarde, se a APSO crescer
+   (aí `apso.emgngroup.com` redireciona para ele). Não usar `.online`/`.shop` baratos (renovação cara).
+   Montar o site de forma que trocar o endereço depois seja só configurar o domínio (links relativos, sem o
+   endereço `github.io` fixo no código).
 6. Se a conta (hoje "Conta APSO") deve virar **"Conta EMGN"** para todo o grupo. O banco já é genérico
    (status online por app), então só muda o nome nas telas.
 
