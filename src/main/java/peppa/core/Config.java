@@ -300,29 +300,91 @@ public final class Config {
             } catch (IOException ignored) {
             }
         }
-        Path wardrobeDir = dirs.root.resolve("skins").resolve("wardrobe");
-        if (Files.isDirectory(wardrobeDir)) {
-            Set<String> known = new HashSet<>();
-            for (WardrobeItem w : wardrobe) if (w.file != null) known.add(Path.of(w.file).getFileName().toString());
-            try (Stream<Path> s = Files.list(wardrobeDir)) {
-                for (Path f : s.filter(x -> x.toString().toLowerCase().endsWith(".png")).sorted().toList()) {
-                    if (known.contains(f.getFileName().toString())) continue;
-                    WardrobeItem w = new WardrobeItem();
-                    w.id = f.getFileName().toString().replaceAll("(?i)\\.png$", "");
-                    w.name = "Skin " + (wardrobe.size() + 1);
-                    w.file = f.toString();
-                    try {
-                        w.addedAt = Files.getLastModifiedTime(f).toMillis();
-                    } catch (IOException e) {
-                        w.addedAt = System.currentTimeMillis();
-                    }
-                    wardrobe.add(w);
-                    n++;
-                }
-            } catch (IOException ignored) {
+        int[] w = syncWardrobe(wardrobeDir(dirs));
+        n += w[0] + w[1];
+        return n;
+    }
+
+    public static Path wardrobeDir(Dirs dirs) {
+        return dirs.root.resolve("skins").resolve("wardrobe");
+    }
+
+    /**
+     * Deixa o guarda-roupa igual à pasta skins/wardrobe (com subpastas): skins colocadas lá pelo Explorer entram,
+     * e as apagadas de lá saem. Arquivos .png que não são skin (64x64 ou 64x32) ficam de fora.
+     * @return {adicionadas, removidas}
+     */
+    public int[] syncWardrobe(Path dir) {
+        int added = 0;
+        int removed = 0;
+        if (!Files.isDirectory(dir)) return new int[]{0, 0};
+        Path root = dir.toAbsolutePath().normalize();
+        // saem as que foram apagadas da pasta
+        java.util.Iterator<WardrobeItem> it = wardrobe.iterator();
+        while (it.hasNext()) {
+            WardrobeItem w = it.next();
+            if (w.file == null) continue;
+            Path f = Path.of(w.file).toAbsolutePath().normalize();
+            if (f.startsWith(root) && !Files.exists(f)) {
+                it.remove();
+                removed++;
             }
         }
-        return n;
+        Set<Path> known = new HashSet<>();
+        for (WardrobeItem w : wardrobe) if (w.file != null) known.add(Path.of(w.file).toAbsolutePath().normalize());
+        try (Stream<Path> s = Files.walk(root, 6)) {
+            List<Path> pngs = s.filter(Files::isRegularFile)
+                    .filter(x -> x.getFileName().toString().toLowerCase().endsWith(".png"))
+                    .filter(x -> !hiddenPart(root, x))
+                    .sorted().toList();
+            for (Path f : pngs) {
+                Path abs = f.toAbsolutePath().normalize();
+                if (known.contains(abs) || !isSkinPng(abs)) continue;
+                WardrobeItem w = new WardrobeItem();
+                String base = abs.getFileName().toString().replaceAll("(?i)\\.png$", "");
+                w.id = base;
+                // arquivos do próprio launcher têm nome sorteado (ex.: 3fa1c2d4): esses ganham um nome simples
+                w.name = base.matches("[0-9a-f]{8}") ? "Skin " + (wardrobe.size() + 1) : base;
+                w.file = abs.toString();
+                try {
+                    w.addedAt = Files.getLastModifiedTime(abs).toMillis();
+                } catch (IOException e) {
+                    w.addedAt = System.currentTimeMillis();
+                }
+                wardrobe.add(w);
+                known.add(abs);
+                added++;
+            }
+        } catch (IOException | java.io.UncheckedIOException ignored) {
+        }
+        return new int[]{added, removed};
+    }
+
+    private static boolean hiddenPart(Path root, Path f) {
+        for (Path part : root.relativize(f)) if (part.toString().startsWith(".")) return true;
+        return false;
+    }
+
+    /** Lê só o cabeçalho do PNG: skin = 64 de largura e 64 ou 32 de altura. */
+    static boolean isSkinPng(Path f) {
+        try (java.io.InputStream in = Files.newInputStream(f)) {
+            byte[] h = in.readNBytes(24);
+            if (h.length < 24 || (h[0] & 0xFF) != 0x89 || h[1] != 'P' || h[2] != 'N' || h[3] != 'G') return false;
+            int w = ((h[16] & 0xFF) << 24) | ((h[17] & 0xFF) << 16) | ((h[18] & 0xFF) << 8) | (h[19] & 0xFF);
+            int hh = ((h[20] & 0xFF) << 24) | ((h[21] & 0xFF) << 16) | ((h[22] & 0xFF) << 8) | (h[23] & 0xFF);
+            return w == 64 && (hh == 64 || hh == 32);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** Subpasta do guarda-roupa onde a skin está ("" = direto na pasta principal). */
+    public static String folderOf(Path wardrobeDir, WardrobeItem w) {
+        if (w.file == null) return "";
+        Path root = wardrobeDir.toAbsolutePath().normalize();
+        Path parent = Path.of(w.file).toAbsolutePath().normalize().getParent();
+        if (parent == null || !parent.startsWith(root) || parent.equals(root)) return "";
+        return root.relativize(parent).toString().replace('\\', '/');
     }
 
     public Profile profile(String id) {

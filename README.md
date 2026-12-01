@@ -35,6 +35,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Normal or Slim arms** saved per wardrobe skin (also in each skin's **⋯** menu, handy after importing a whole folder).
 - **Everything in the modpack editor:** tabs for **Mods, Shaders, Resource packs, Data packs and Maps**, with sorting (relevance, downloads, newest, updated) and a category filter.
 - **Your data is protected:** only one Peppa Client can be open per data folder, `config.json` gets automatic backups in `backups/`, and each profile keeps a copy of itself in its folder, so lost profiles and wardrobe skins come back on their own.
+- **Wardrobe synced with a folder:** **Open folder** opens the skins folder, drop `.png` files there (subfolders too) and they show up on their own. Folders to organize, **Move to folder** in the ⋯ menu, search, arm model filter and sorting.
 
 ### Running
 
@@ -181,6 +182,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Braços Normal ou Slim** salvos em cada skin do guarda-roupa (também no menu **⋯** de cada skin, útil depois de importar uma pasta inteira).
 - **Tudo no editor de modpack:** abas de **Mods, Shaders, Texturas, Data packs e Mapas**, com ordem (relevância, downloads, novos, atualizados) e filtro de categoria.
 - **Seus dados protegidos:** só um Peppa Client aberto por pasta de dados, backups automáticos do `config.json` em `backups/`, e cada perfil guarda uma cópia de si na própria pasta: perfis e skins do guarda-roupa que sumirem voltam sozinhos.
+- **Guarda-roupa ligado a uma pasta:** **Abrir pasta** abre a pasta das skins, jogue os `.png` lá (com subpastas também) e eles aparecem sozinhos. Pastas para organizar, **Mover para pasta** no menu ⋯, pesquisa, filtro de braços e ordem.
 
 ### Rodar
 

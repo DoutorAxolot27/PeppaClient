@@ -10,11 +10,13 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.TransferMode;
@@ -25,13 +27,16 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
+import javafx.util.StringConverter;
 import peppa.core.Account;
 import peppa.core.Config;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static peppa.core.I18n.t;
 
@@ -59,6 +64,14 @@ final class SkinsPage implements Page {
     private final ToggleButton modelSlim = new ToggleButton(t("skins.model.slim"));
     private final Button upload = new Button(t("skins.upload"));
     private boolean loadingModel;
+    private final TextField closetSearch = new TextField();
+    private final ComboBox<String> modelFilter = new ComboBox<>();
+    private final ComboBox<String> sortBox = new ComboBox<>();
+    private final FlowPane folderBar = new FlowPane();
+    /** Pasta aberta no guarda-roupa: null = todas, "" = só a principal, "PvP" = subpasta (com as de dentro). */
+    private String currentFolder;
+    /** Miniaturas já desenhadas (arquivo + modelo + data): 100+ skins redesenham rápido ao pesquisar. */
+    private final Map<String, Image> thumbs = new HashMap<>();
 
     SkinsPage(PeppaApp app) {
         this.app = app;
@@ -150,11 +163,42 @@ final class SkinsPage implements Page {
 
         Label dropHint = new Label(t("skins.dropHint"));
         dropHint.getStyleClass().addAll("muted", "small");
+        dropHint.setWrapText(true);
+        Button openDir = new Button(t("skins.openFolder"));
+        openDir.setOnAction(e -> openWardrobeFolder());
+        Tooltip.install(openDir, new Tooltip(t("skins.openFolder.tip")));
+        Button refreshBtn = new Button("↻");
+        refreshBtn.setOnAction(e -> {
+            syncFolder(true);
+            renderCloset();
+        });
+        Tooltip.install(refreshBtn, new Tooltip(t("skins.refresh")));
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
-        HBox top = new HBox(10, closetTitle, gap, addFolder, addPng);
+        HBox top = new HBox(8, closetTitle, gap, refreshBtn, openDir, addFolder, addPng);
         top.setAlignment(Pos.CENTER_LEFT);
-        VBox wardrobe = new VBox(12, top, new HBox(8, search, go), searchStatus, scroll, dropHint);
+
+        // --- pesquisa e filtros do guarda-roupa
+        closetSearch.setPromptText(t("skins.closetSearch"));
+        closetSearch.textProperty().addListener((o, oldV, newV) -> renderCloset());
+        HBox.setHgrow(closetSearch, Priority.ALWAYS);
+        modelFilter.getItems().setAll("all", "auto", "classic", "slim");
+        modelFilter.setValue("all");
+        modelFilter.setConverter(converter(v -> "all".equals(v) ? t("skins.filter.allModels")
+                : modelName("auto".equals(v) ? null : v)));
+        modelFilter.valueProperty().addListener((o, oldV, newV) -> renderCloset());
+        sortBox.getItems().setAll("newest", "oldest", "name");
+        sortBox.setValue("newest");
+        sortBox.setConverter(converter(v -> t("skins.sort." + v)));
+        sortBox.valueProperty().addListener((o, oldV, newV) -> renderCloset());
+        HBox filters = new HBox(8, closetSearch, modelFilter, sortBox);
+        filters.setAlignment(Pos.CENTER_LEFT);
+        folderBar.setHgap(6);
+        folderBar.setVgap(6);
+
+        // --- copiar de um jogador
+        HBox copyRow = new HBox(8, search, go);
+        VBox wardrobe = new VBox(10, top, filters, folderBar, scroll, copyRow, searchStatus, dropHint);
         wardrobe.getStyleClass().add("card");
         HBox.setHgrow(wardrobe, Priority.ALWAYS);
         wardrobe.setOnDragOver(e -> {
@@ -172,6 +216,44 @@ final class SkinsPage implements Page {
         VBox.setVgrow(body, Priority.ALWAYS);
         root.getChildren().addAll(app.pageHeader(t("nav.skins"), "red"), body);
         root.setPadding(new Insets(8, 60, 14, 60));
+
+        // Voltou para o launcher depois de mexer na pasta pelo Explorer: atualiza sozinho.
+        app.stage.focusedProperty().addListener((o, was, is) -> {
+            if (is && root.getScene() != null && root.isVisible() && syncFolder(false)) renderCloset();
+        });
+    }
+
+    private static <T> StringConverter<T> converter(java.util.function.Function<T, String> f) {
+        return new StringConverter<>() {
+            @Override
+            public String toString(T v) {
+                return v == null ? "" : f.apply(v);
+            }
+
+            @Override
+            public T fromString(String s) {
+                return null;
+            }
+        };
+    }
+
+    /** Lê a pasta do guarda-roupa: skins novas entram, apagadas saem. @return se mudou algo */
+    private boolean syncFolder(boolean tell) {
+        int[] r = app.cfg.syncWardrobe(app.skins.wardrobeDir());
+        boolean changed = r[0] + r[1] > 0;
+        if (changed) app.save();
+        if (tell || changed) searchStatus.setText(t("skins.synced", String.valueOf(r[0]), String.valueOf(r[1])));
+        return changed;
+    }
+
+    private void openWardrobeFolder() {
+        Path dir = app.skins.wardrobeFolder(currentFolder == null ? "" : currentFolder);
+        try {
+            Files.createDirectories(dir);
+        } catch (Exception ignored) {
+        }
+        app.openPath(dir);
+        searchStatus.setText(t("skins.openFolder.done"));
     }
 
     @Override
@@ -186,6 +268,7 @@ final class SkinsPage implements Page {
     @Override
     public void shown() {
         Account a = app.currentAccount();
+        syncFolder(false);
         renderCloset();
         currentFile = null;
         currentImage = null;
@@ -261,7 +344,6 @@ final class SkinsPage implements Page {
     private void uploadToOriginal() {
         Account a = app.currentAccount();
         if (a == null || !a.isMicrosoft() || currentFile == null) return;
-        if (!app.confirm(t("skins.upload"), t("skins.upload.confirm", a.username))) return;
         Boolean chosen = app.cfg.slimFor(a);
         boolean slim = chosen != null ? chosen
                 : currentImage != null && currentImage.getHeight() >= 64
@@ -293,9 +375,99 @@ final class SkinsPage implements Page {
 
     // ---------------------------------------------------------------- guarda-roupa
 
+    private String folderOf(Config.WardrobeItem it) {
+        return Config.folderOf(app.skins.wardrobeDir(), it);
+    }
+
+    private boolean inFolder(Config.WardrobeItem it, String folder) {
+        if (folder == null) return true;
+        String f = folderOf(it);
+        return folder.isEmpty() ? f.isEmpty() : f.equals(folder) || f.startsWith(folder + "/");
+    }
+
+    /** Botões das pastas: Todas, Sem pasta, cada subpasta (com a contagem) e "+ Nova pasta". */
+    private void renderFolders(List<Config.WardrobeItem> items) {
+        folderBar.getChildren().clear();
+        List<String> folders = app.skins.wardrobeFolders();
+        if (currentFolder != null && !currentFolder.isEmpty() && !folders.contains(currentFolder)) currentFolder = null;
+        ToggleGroup g = new ToggleGroup();
+        java.util.function.BiConsumer<String, String> chip = (label, folder) -> {
+            long n = items.stream().filter(it -> inFolder(it, folder)).count();
+            ToggleButton b = new ToggleButton(label + "  " + n);
+            b.getStyleClass().add("kind-tab");
+            b.setToggleGroup(g);
+            b.setSelected(java.util.Objects.equals(folder, currentFolder));
+            b.setOnAction(e -> {
+                currentFolder = folder;
+                renderCloset();
+            });
+            folderBar.getChildren().add(b);
+        };
+        chip.accept(t("skins.folder.all"), null);
+        if (!folders.isEmpty()) chip.accept(t("skins.folder.none"), "");
+        for (String f : folders) {
+            chip.accept("📁 " + f.replace("/", " › "), f);
+        }
+        Button add = new Button("+ " + t("skins.folder.new"));
+        add.getStyleClass().add("kind-tab");
+        add.setOnAction(e -> newFolder(null));
+        folderBar.getChildren().add(add);
+    }
+
+    /** Cria uma pasta (dentro da que está aberta). Se vier uma skin, já move ela para lá. */
+    private void newFolder(Config.WardrobeItem moveThis) {
+        TextInputDialog d = new TextInputDialog();
+        app.style(d);
+        d.setTitle(t("skins.folder.new"));
+        d.setHeaderText(t("skins.folder.new.header"));
+        d.setContentText(t("skins.folder.new.label"));
+        d.showAndWait().map(String::trim).filter(s -> !s.isBlank()).ifPresent(s -> {
+            String parent = currentFolder == null || currentFolder.isEmpty() || moveThis != null ? "" : currentFolder + "/";
+            String folder = parent + s;
+            try {
+                Files.createDirectories(app.skins.wardrobeFolder(folder));
+                if (moveThis != null) moveTo(moveThis, folder);
+                else currentFolder = app.skins.wardrobeDir().toAbsolutePath().normalize()
+                        .relativize(app.skins.wardrobeFolder(folder)).toString().replace('\\', '/');
+                renderCloset();
+            } catch (Exception ex) {
+                app.alert(t("skins.folder.new"), t("common.error", ex.getMessage()));
+            }
+        });
+    }
+
+    private void moveTo(Config.WardrobeItem it, String folder) {
+        try {
+            String old = app.skins.moveToFolder(it, folder);
+            for (Account acc : app.cfg.accounts) if (old.equals(acc.skinPath)) acc.skinPath = it.file;
+            app.save();
+            app.status(t("skins.moved", it.name, folder.isEmpty() ? t("skins.folder.none") : folder));
+            app.refreshAll();
+            renderCloset();
+        } catch (Exception e) {
+            app.alert(t("skins.moveTo"), t("common.error", e.getMessage()));
+        }
+    }
+
+    private Image thumbFor(Config.WardrobeItem it) {
+        Path f = Path.of(it.file);
+        long mod;
+        try {
+            mod = Files.getLastModifiedTime(f).toMillis();
+        } catch (Exception e) {
+            return null;
+        }
+        String key = it.file + "|" + it.model + "|" + mod;
+        return thumbs.computeIfAbsent(key, k -> {
+            Image img = new Image(f.toUri().toString());
+            return img.isError() || img.getWidth() != 64 ? null : SkinRenderer.body(img, false, 4, Account.slim(it.model));
+        });
+    }
+
     private void renderCloset() {
         List<Config.WardrobeItem> items = app.cfg.wardrobe;
         closetTitle.setText(t("skins.closet") + (items.isEmpty() ? "" : "  (" + items.size() + ")"));
+        renderFolders(items);
         closet.getChildren().clear();
         if (items.isEmpty()) {
             Label l = new Label(t("skins.closet.empty"));
@@ -304,20 +476,43 @@ final class SkinsPage implements Page {
             closet.getChildren().add(l);
             return;
         }
+        // filtros: pasta, texto (nome ou pasta), modelo dos braços; depois a ordem
+        String q = closetSearch.getText() == null ? "" : closetSearch.getText().trim().toLowerCase();
+        String mf = modelFilter.getValue();
+        java.util.Comparator<Config.WardrobeItem> order = switch (sortBox.getValue() == null ? "newest" : sortBox.getValue()) {
+            case "oldest" -> java.util.Comparator.comparingLong(it -> it.addedAt);
+            case "name" -> java.util.Comparator.comparing(it -> it.name == null ? "" : it.name, String.CASE_INSENSITIVE_ORDER);
+            default -> java.util.Comparator.comparingLong((Config.WardrobeItem it) -> it.addedAt).reversed();
+        };
+        List<Config.WardrobeItem> shownItems = items.stream()
+                .filter(it -> inFolder(it, currentFolder))
+                .filter(it -> q.isEmpty() || (it.name != null && it.name.toLowerCase().contains(q))
+                        || folderOf(it).toLowerCase().contains(q))
+                .filter(it -> mf == null || "all".equals(mf)
+                        || ("auto".equals(mf) ? it.model == null : mf.equals(it.model)))
+                .sorted(order).toList();
+        if (shownItems.size() != items.size()) {
+            closetTitle.setText(t("skins.closet") + "  (" + shownItems.size() + " / " + items.size() + ")");
+        }
+        if (shownItems.isEmpty()) {
+            Label l = new Label(t("skins.closet.noMatch"));
+            l.getStyleClass().add("muted");
+            closet.getChildren().add(l);
+            return;
+        }
         Account a = app.currentAccount();
-        for (Config.WardrobeItem it : items) {
+        for (Config.WardrobeItem it : shownItems) {
             boolean wearing = a != null && it.file != null && it.file.equals(a.skinPath);
-            ImageView thumb = new ImageView();
+            ImageView thumb = new ImageView(thumbFor(it));
             thumb.setSmooth(false);
-            Image img = new Image(Path.of(it.file).toUri().toString());
-            if (!img.isError() && img.getWidth() == 64) {
-                thumb.setImage(SkinRenderer.body(img, false, 4, Account.slim(it.model)));
-            }
             Label n = new Label(it.name);
             n.getStyleClass().add("item-title");
             n.setMaxWidth(130);
-            Label model = new Label(modelName(it.model));
+            String folder = folderOf(it);
+            Label model = new Label(modelName(it.model) + (folder.isEmpty() || folder.equals(currentFolder) ? ""
+                    : "  ·  📁 " + folder.substring(folder.lastIndexOf('/') + 1)));
             model.getStyleClass().addAll("muted", "small");
+            model.setMaxWidth(136);
             Button wear = new Button(wearing ? "✓ " + t("skins.wearingNow") : t("skins.wear"));
             wear.getStyleClass().add(wearing ? "red" : "btn-fill");
             wear.setDisable(wearing || a == null);
@@ -364,7 +559,22 @@ final class SkinsPage implements Page {
             mi.setOnAction(e -> setItemModel(it, m));
             model.getItems().add(mi);
         }
-        return new ContextMenu(model, new SeparatorMenuItem(), rename, open, del);
+        // Mover para outra pasta
+        Menu move = new Menu(t("skins.moveTo"));
+        String here = folderOf(it);
+        MenuItem none = new MenuItem((here.isEmpty() ? "✓  " : "     ") + t("skins.folder.none"));
+        none.setOnAction(e -> moveTo(it, ""));
+        move.getItems().add(none);
+        for (String f : app.skins.wardrobeFolders()) {
+            MenuItem mi = new MenuItem((f.equals(here) ? "✓  " : "     ") + "📁 " + f);
+            mi.setOnAction(e -> moveTo(it, f));
+            move.getItems().add(mi);
+        }
+        move.getItems().add(new SeparatorMenuItem());
+        MenuItem fresh = new MenuItem("+ " + t("skins.folder.new"));
+        fresh.setOnAction(e -> newFolder(it));
+        move.getItems().add(fresh);
+        return new ContextMenu(model, move, new SeparatorMenuItem(), rename, open, del);
     }
 
     private void wear(Config.WardrobeItem it) {
@@ -391,7 +601,8 @@ final class SkinsPage implements Page {
     }
 
     private Config.WardrobeItem store(Path png, String name) throws Exception {
-        Config.WardrobeItem it = app.skins.addToWardrobe(png, name);
+        String folder = storeFolder != null ? storeFolder : currentFolder == null ? "" : currentFolder;
+        Config.WardrobeItem it = app.skins.addToWardrobe(png, name, folder);
         app.cfg.wardrobe.add(it);
         app.save();
         return it;
@@ -416,14 +627,35 @@ final class SkinsPage implements Page {
         dc.setTitle(t("skins.importFolder.title"));
         File dir = dc.showDialog(app.stage);
         if (dir == null) return;
-        File[] files = dir.listFiles((d, n) -> n.toLowerCase().endsWith(".png"));
-        addMany(files == null ? List.of() : List.of(files));
+        // Importa com as subpastas: "Minhas skins/PvP/x.png" vira a pasta "Minhas skins/PvP" no guarda-roupa.
+        Path base = dir.toPath();
+        String prefix = (currentFolder == null || currentFolder.isEmpty() ? "" : currentFolder + "/") + dir.getName();
+        int ok = 0;
+        int skipped = 0;
+        try (java.util.stream.Stream<Path> s = Files.walk(base, 6)) {
+            for (Path f : s.filter(Files::isRegularFile).filter(p -> p.toString().toLowerCase().endsWith(".png")).sorted().toList()) {
+                Path rel = base.relativize(f.getParent());
+                storeFolder = rel.toString().isEmpty() ? prefix : prefix + "/" + rel.toString().replace('\\', '/');
+                if (addPng(f.toFile(), false, true)) ok++;
+                else skipped++;
+            }
+        } catch (Exception e) {
+            app.alert(t("skins.saveError"), e.getMessage());
+        } finally {
+            storeFolder = null;
+        }
+        searchStatus.setText(t("skins.imported", String.valueOf(ok), String.valueOf(skipped)));
+        shown();
     }
+
+    /** Pasta para onde vão as skins guardadas agora (null = a pasta aberta no guarda-roupa). */
+    private String storeFolder;
 
     private void addMany(List<File> files) {
         int ok = 0;
         int skipped = 0;
         for (File f : files) {
+            if (f.isDirectory()) continue;
             if (!f.getName().toLowerCase().endsWith(".png")) continue;
             if (addPng(f, false, true)) ok++;
             else skipped++;

@@ -110,7 +110,8 @@ class CoreTest {
         assertTrue(Files.exists(p.gameDir(dirs).resolve(Config.PROFILE_FILE)));
         Path skin = tmp.resolve("skins").resolve("wardrobe").resolve("abc123.png");
         Files.createDirectories(skin.getParent());
-        Files.write(skin, new byte[]{1});
+        Files.write(skin, pngHeader(64, 64));
+        Files.write(skin.resolveSibling("foto.png"), pngHeader(800, 600)); // não é skin: fica de fora
 
         // outro launcher salva por cima uma cópia velha, sem o pack e sem a skin
         Files.writeString(dirs.config(), "{\"accounts\":[],\"profiles\":[]}");
@@ -127,5 +128,34 @@ class CoreTest {
         Config again = Config.load(dirs);
         assertEquals(1, again.profiles.stream().filter(x -> x.id.equals("meu-pack")).count());
         assertEquals(1, again.wardrobe.size());
+    }
+
+    /** Subpastas entram, o nome vem do arquivo, e skins apagadas da pasta saem do guarda-roupa. */
+    @Test
+    void wardrobeFollowsTheFolder(@TempDir Path tmp) throws Exception {
+        Dirs dirs = new Dirs(tmp);
+        Path dir = Config.wardrobeDir(dirs);
+        Files.createDirectories(dir.resolve("PvP").resolve("Azuis"));
+        Files.write(dir.resolve("PvP").resolve("Azuis").resolve("Ninja.png"), pngHeader(64, 64));
+        Files.write(dir.resolve("Velha.png"), pngHeader(64, 32));
+        Files.createDirectories(dir.resolve(".oculta"));
+        Files.write(dir.resolve(".oculta").resolve("x.png"), pngHeader(64, 64));
+        Config c = new Config();
+        assertArrayEquals(new int[]{2, 0}, c.syncWardrobe(dir));
+        Config.WardrobeItem ninja = c.wardrobe.stream().filter(w -> w.name.equals("Ninja")).findFirst().orElseThrow();
+        assertEquals("PvP/Azuis", Config.folderOf(dir, ninja));
+        assertArrayEquals(new int[]{0, 0}, c.syncWardrobe(dir));
+        Files.delete(dir.resolve("Velha.png"));
+        assertArrayEquals(new int[]{0, 1}, c.syncWardrobe(dir));
+        assertEquals(1, c.wardrobe.size());
+    }
+
+    private static byte[] pngHeader(int w, int h) {
+        byte[] b = new byte[33];
+        byte[] sig = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+        System.arraycopy(sig, 0, b, 0, sig.length);
+        b[16] = (byte) (w >>> 24); b[17] = (byte) (w >>> 16); b[18] = (byte) (w >>> 8); b[19] = (byte) w;
+        b[20] = (byte) (h >>> 24); b[21] = (byte) (h >>> 16); b[22] = (byte) (h >>> 8); b[23] = (byte) h;
+        return b;
     }
 }
