@@ -1,7 +1,31 @@
-# Site da APSO Studio — briefing para começar
+# Site do conglomerado EMGN (com a APSO Studio dentro) — briefing para começar
 
 Este arquivo é para abrir outro chat e construir o site. Ele traz tudo o que já foi decidido no Peppa Client
 (cores, conta APSO no Supabase, regras de segurança), para o site combinar com o launcher e usar a mesma conta.
+
+## 0. Escopo: site grande do grupo EMGN
+
+O usuário quer um **site grande do conglomerado EMGN**, não só da APSO Studio. A APSO Studio (e os apps dela) é
+**uma das marcas** do grupo; o site principal é o do EMGN, com uma área para cada empresa/estúdio.
+
+**Primeiro passo do outro chat: entrevistar o usuário** (perguntas curtas, uma de cada vez, com opções quando der):
+1. O que é o EMGN (o nome tem significado?) e qual a frase que resume o grupo.
+2. Quais empresas, estúdios e marcas fazem parte (além da APSO Studio) e o que cada uma faz.
+3. Logo e cores do EMGN (se não tiver, propor 2–3 opções; as cores da APSO/Peppa ficam na área da APSO).
+4. Páginas que ele quer além do básico (ex.: sobre, equipe, notícias, contato, trabalhe conosco, loja).
+5. Domínio: recomendado **um domínio só para o grupo** (ex.: `emgn.com.br` no registro.br, pago com Pix) e
+   **subdomínios grátis** para cada marca: `apso.emgn.com.br`, `peppa.emgn.com.br`, `conta.emgn.com.br`.
+   Conferir no registro.br se o nome está livre antes.
+6. Se a conta (hoje "Conta APSO") deve virar **"Conta EMGN"** para todo o grupo. O banco já é genérico
+   (status online por app), então só muda o nome nas telas.
+
+**Estrutura sugerida** (ajustar depois da entrevista):
+- `/` EMGN: o grupo, as marcas (cards), notícias, contato.
+- `/apso` (ou `apso.` subdomínio): APSO Studio, com Peppa Client, APSO Connect e Concord (seções 2 a 4 abaixo).
+- `/conta`: entrar / criar conta / amigos (seção 5).
+- `/privacidade`: política de privacidade do grupo (partindo do `PRIVACY.md` do Peppa Client).
+
+O resto deste arquivo descreve a parte da **APSO Studio** e da **conta**, que já existem.
 
 > **Para quem for construir:** leia tudo antes de começar. O site é um **projeto separado**, numa pasta e num
 > repositório próprios (não dentro de `Peppa Client`). Fale com o usuário em português do Brasil, simples e direto.
