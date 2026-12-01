@@ -92,4 +92,40 @@ class CoreTest {
         assertFalse(Rules.allowed(Json.parse("{\"r\":[{\"action\":\"allow\",\"os\":{\"name\":\"" + other + "\"}}]}").getAsJsonArray("r")));
         assertFalse(Rules.allowed(Json.parse("{\"r\":[{\"action\":\"allow\",\"features\":{\"is_demo_user\":true}}]}").getAsJsonArray("r")));
     }
+
+    /** Se o config.json perder perfis e skins, eles voltam das pastas; e o anterior vai para backups/. */
+    @Test
+    void recoversLostProfilesAndSkins(@TempDir Path tmp) throws Exception {
+        Dirs dirs = new Dirs(tmp);
+        Config c = Config.load(dirs);
+        Profile p = new Profile();
+        p.id = "meu-pack";
+        p.name = "Meu pack";
+        p.mcVersion = "1.20.1";
+        p.loader = "forge";
+        p.loaderVersion = "47.4.28";
+        Files.createDirectories(p.gameDir(dirs));
+        c.profiles.add(p);
+        c.save(dirs);
+        assertTrue(Files.exists(p.gameDir(dirs).resolve(Config.PROFILE_FILE)));
+        Path skin = tmp.resolve("skins").resolve("wardrobe").resolve("abc123.png");
+        Files.createDirectories(skin.getParent());
+        Files.write(skin, new byte[]{1});
+
+        // outro launcher salva por cima uma cópia velha, sem o pack e sem a skin
+        Files.writeString(dirs.config(), "{\"accounts\":[],\"profiles\":[]}");
+        Config back = Config.load(dirs);
+        Profile r = back.profile("meu-pack");
+        assertNotNull(r);
+        assertEquals("47.4.28", r.loaderVersion);
+        assertEquals(1, back.wardrobe.size());
+        assertEquals(skin.toString(), back.wardrobe.get(0).file);
+        try (var s = Files.list(tmp.resolve("backups"))) {
+            assertTrue(s.findAny().isPresent());
+        }
+        // carregar de novo não duplica nada
+        Config again = Config.load(dirs);
+        assertEquals(1, again.profiles.stream().filter(x -> x.id.equals("meu-pack")).count());
+        assertEquals(1, again.wardrobe.size());
+    }
 }

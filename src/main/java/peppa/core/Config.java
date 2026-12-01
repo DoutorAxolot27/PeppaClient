@@ -2,10 +2,15 @@ package peppa.core;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 
 /** Configuração única, compartilhada pelos dois modos. */
 public final class Config {
@@ -58,8 +63,28 @@ public final class Config {
         public String name;
         public String file;
         public long addedAt;
+        /** Modelo dos braços desta skin: "classic", "slim" ou vazio = automático. */
+        public String model;
 
         public WardrobeItem() {}
+    }
+
+    /** Item do guarda-roupa que a conta está vestindo (ou null se a skin não veio do guarda-roupa). */
+    public WardrobeItem wornItem(Account a) {
+        if (a == null || a.skinPath == null || a.skinPath.isBlank()) return null;
+        for (WardrobeItem w : wardrobe) if (a.skinPath.equals(w.file)) return w;
+        return null;
+    }
+
+    /** Modelo que vale agora: o da skin do guarda-roupa vestida; senão, o da conta. */
+    public String skinModelFor(Account a) {
+        if (a == null) return null;
+        WardrobeItem w = wornItem(a);
+        return w != null ? w.model : a.skinModel;
+    }
+
+    public Boolean slimFor(Account a) {
+        return Account.slim(skinModelFor(a));
     }
 
     /** ID do app no Azure (Entra) para o login Microsoft. Também aceita a variável PEPPA_MSA_CLIENT_ID. */
@@ -103,10 +128,10 @@ public final class Config {
         if (c.baseProfilesAdded == null) c.baseProfilesAdded = new ArrayList<>();
         if (c.language == null) c.language = I18n.systemDefault();
         I18n.set(c.language);
-        if (c.ensureBaseProfiles()) {
-            c.cleanupAutoMods(dirs);
-            c.save(dirs);
-        }
+        boolean changed = c.ensureBaseProfiles();
+        if (changed) c.cleanupAutoMods(dirs);
+        if (c.recoverOrphans(dirs) > 0) changed = true;
+        if (changed) c.save(dirs);
         return c;
     }
 
@@ -202,8 +227,102 @@ public final class Config {
         return changed;
     }
 
+    /** Cópia do perfil dentro da pasta dele: se o config.json se perder, o perfil volta sozinho. */
+    public static final String PROFILE_FILE = "peppa-profile.json";
+    private static final int MAX_BACKUPS = 20;
+
     public void save(Dirs dirs) throws IOException {
+        backup(dirs);
         Json.write(dirs.config(), this);
+        for (Profile p : profiles) {
+            if (p.id == null || baseIds().contains(p.id)) continue;
+            Path dir = p.gameDir(dirs);
+            if (!Files.isDirectory(dir)) continue;
+            try {
+                Json.write(dir.resolve(PROFILE_FILE), p);
+            } catch (IOException ignored) {
+                // a cópia é só uma reserva
+            }
+        }
+    }
+
+    /** Guarda o config.json anterior em backups/ (no máximo um a cada 10 minutos, os 20 mais novos). */
+    private static void backup(Dirs dirs) {
+        try {
+            Path cfg = dirs.config();
+            if (!Files.exists(cfg)) return;
+            Path dir = dirs.root.resolve("backups");
+            Files.createDirectories(dir);
+            List<Path> old;
+            try (Stream<Path> s = Files.list(dir)) {
+                old = s.filter(f -> f.getFileName().toString().startsWith("config-")).sorted().toList();
+            }
+            if (!old.isEmpty()) {
+                long last = Files.getLastModifiedTime(old.get(old.size() - 1)).toMillis();
+                if (System.currentTimeMillis() - last < 10 * 60_000L) return;
+            }
+            String stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+            Files.copy(cfg, dir.resolve("config-" + stamp + ".json"), StandardCopyOption.REPLACE_EXISTING);
+            for (int i = 0; i < old.size() + 1 - MAX_BACKUPS; i++) Files.deleteIfExists(old.get(i));
+        } catch (IOException ignored) {
+            // backup não pode impedir de salvar
+        }
+    }
+
+    private Set<String> baseIds() {
+        Set<String> ids = new HashSet<>();
+        for (Profile p : baseProfiles()) ids.add(p.id);
+        return ids;
+    }
+
+    /**
+     * Recupera o que ficou nas pastas mas sumiu do config.json: perfis (pelo peppa-profile.json de cada
+     * pasta em instances/) e skins do guarda-roupa (arquivos em skins/wardrobe sem item).
+     * @return quantas coisas voltaram
+     */
+    int recoverOrphans(Dirs dirs) {
+        int n = 0;
+        if (Files.isDirectory(dirs.instances())) {
+            try (Stream<Path> s = Files.list(dirs.instances())) {
+                for (Path dir : s.filter(Files::isDirectory).sorted().toList()) {
+                    Path f = dir.resolve(PROFILE_FILE);
+                    if (!Files.exists(f)) continue;
+                    try {
+                        Profile p = Json.GSON.fromJson(Files.readString(f), Profile.class);
+                        if (p == null || p.id == null || profile(p.id) != null) continue;
+                        if (p.gameDir != null && !Path.of(p.gameDir).equals(dir)) p.gameDir = null;
+                        if (!dir.getFileName().toString().equals(p.id)) p.gameDir = dir.toString();
+                        profiles.add(p);
+                        n++;
+                    } catch (RuntimeException | IOException ignored) {
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        Path wardrobeDir = dirs.root.resolve("skins").resolve("wardrobe");
+        if (Files.isDirectory(wardrobeDir)) {
+            Set<String> known = new HashSet<>();
+            for (WardrobeItem w : wardrobe) if (w.file != null) known.add(Path.of(w.file).getFileName().toString());
+            try (Stream<Path> s = Files.list(wardrobeDir)) {
+                for (Path f : s.filter(x -> x.toString().toLowerCase().endsWith(".png")).sorted().toList()) {
+                    if (known.contains(f.getFileName().toString())) continue;
+                    WardrobeItem w = new WardrobeItem();
+                    w.id = f.getFileName().toString().replaceAll("(?i)\\.png$", "");
+                    w.name = "Skin " + (wardrobe.size() + 1);
+                    w.file = f.toString();
+                    try {
+                        w.addedAt = Files.getLastModifiedTime(f).toMillis();
+                    } catch (IOException e) {
+                        w.addedAt = System.currentTimeMillis();
+                    }
+                    wardrobe.add(w);
+                    n++;
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        return n;
     }
 
     public Profile profile(String id) {

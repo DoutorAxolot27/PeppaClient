@@ -29,6 +29,9 @@ import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.scene.control.ComboBox;
+import javafx.util.StringConverter;
+import peppa.core.ContentKind;
 import peppa.core.CurseForgeClient;
 import peppa.core.ModpackCreator;
 import peppa.core.ModrinthClient;
@@ -36,7 +39,9 @@ import peppa.core.Profile;
 import peppa.core.Progress;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -68,8 +73,18 @@ final class PackEditor {
     private final ToggleButton modrinthBtn = new ToggleButton("Modrinth");
     private final ToggleButton cfBtn = new ToggleButton("CurseForge");
     private final CheckBox includeConfig = new CheckBox(t("editor.includeConfig"));
+    private final ToggleGroup kindGroup = new ToggleGroup();
+    private final ComboBox<String> sort = new ComboBox<>();
+    private final ComboBox<ModrinthClient.Category> category = new ComboBox<>();
+    private final Map<String, List<ModrinthClient.Category>> categoryCache = new HashMap<>();
+    private static final String[] SORTS = {"relevance", "downloads", "newest", "updated"};
+    private static final ModrinthClient.Category ALL = new ModrinthClient.Category("", "");
+    /** Tipo dos resultados que estão na lista (o botão "Adicionar" usa este). */
+    private ContentKind resultsKind = ContentKind.MOD;
+    private boolean loadingFilters;
     private volatile boolean busy;
     private int searchId;
+    private int categoryId;
 
     PackEditor(Window owner, ModpackCreator creator, Profile profile, Image fallbackIcon, Image modrinthIcon,
                Image cfIcon, Supplier<String> cfKey, Consumer<String> browse, Consumer<String> log) {
@@ -96,8 +111,65 @@ final class PackEditor {
         modrinthBtn.setSelected(true);
         src.selectedToggleProperty().addListener((o, a, b) -> {
             if (b == null) a.setSelected(true); // sempre uma fonte escolhida
-            else search();
+            else filtersChanged();
         });
+
+        // --- abas: mods, shaders, texturas, data packs, mapas
+        HBox kinds = new HBox(6);
+        kinds.setAlignment(Pos.CENTER_LEFT);
+        for (ContentKind k : ContentKind.values()) {
+            ToggleButton b = new ToggleButton(t(k.key()));
+            b.setUserData(k);
+            b.setToggleGroup(kindGroup);
+            b.getStyleClass().add("kind-tab");
+            if (k == ContentKind.MOD) b.setSelected(true);
+            kinds.getChildren().add(b);
+        }
+        kindGroup.selectedToggleProperty().addListener((o, a, b) -> {
+            if (b == null) a.setSelected(true);
+            else filtersChanged();
+        });
+
+        // --- filtros: ordem e categoria
+        sort.getItems().setAll(SORTS);
+        sort.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(String s) {
+                return s == null ? "" : t("editor.sort." + s);
+            }
+
+            @Override
+            public String fromString(String s) {
+                return s;
+            }
+        });
+        sort.setValue("downloads");
+        sort.valueProperty().addListener((o, a, b) -> {
+            if (!loadingFilters) search();
+        });
+        category.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(ModrinthClient.Category c) {
+                return c == null || c == ALL ? t("editor.category.all") : c.label();
+            }
+
+            @Override
+            public ModrinthClient.Category fromString(String s) {
+                return null;
+            }
+        });
+        category.getItems().setAll(ALL);
+        category.setValue(ALL);
+        category.setVisibleRowCount(14);
+        category.valueProperty().addListener((o, a, b) -> {
+            if (!loadingFilters) search();
+        });
+        Label sortLbl = new Label(t("editor.sort"));
+        Label catLbl = new Label(t("editor.category"));
+        sortLbl.getStyleClass().addAll("muted", "small");
+        catLbl.getStyleClass().addAll("muted", "small");
+        HBox filters = new HBox(8, sortLbl, sort, catLbl, category);
+        filters.setAlignment(Pos.CENTER_LEFT);
         Label versionLbl = new Label(profile.describe());
         versionLbl.getStyleClass().add("muted");
         HBox sources = new HBox(8, modrinthBtn, cfBtn, new Region(), versionLbl);
@@ -117,7 +189,7 @@ final class PackEditor {
         resultList.setCellFactory(lv -> new HitCell());
         resultList.setPlaceholder(new Label(t("editor.noResults")));
         VBox.setVgrow(resultList, Priority.ALWAYS);
-        VBox leftBox = new VBox(10, sources, searchRow, sourceNote, resultList);
+        VBox leftBox = new VBox(10, sources, kinds, searchRow, filters, sourceNote, resultList);
         leftBox.setPadding(new Insets(12));
 
         // --- mods do pack
@@ -171,12 +243,65 @@ final class PackEditor {
 
     void showAndWait() {
         reload();
-        search();
+        filtersChanged();
         stage.showAndWait();
     }
 
     private boolean curseforge() {
         return cfBtn.isSelected();
+    }
+
+    private ContentKind kind() {
+        return kindGroup.getSelectedToggle() == null ? ContentKind.MOD : (ContentKind) kindGroup.getSelectedToggle().getUserData();
+    }
+
+    private String sortValue() {
+        String s = sort.getValue();
+        // "Relevância" sem texto na busca não tem o que comparar: mostra os mais baixados.
+        return "relevance".equals(s) && query.getText().isBlank() ? null : s;
+    }
+
+    /** Trocou a fonte ou a aba: troca o texto da busca, recarrega as categorias e busca de novo. */
+    private void filtersChanged() {
+        ContentKind k = kind();
+        query.setPromptText(t("editor.searchPrompt." + k.name().toLowerCase()));
+        loadingFilters = true;
+        category.getItems().setAll(ALL);
+        category.setValue(ALL);
+        loadingFilters = false;
+        search();
+        boolean cf = curseforge();
+        if (cf && (cfKey.get() == null || cfKey.get().isBlank())) return;
+        if (!cf && !k.onModrinth()) return;
+        String cacheKey = (cf ? "cf:" : "mr:") + k;
+        List<ModrinthClient.Category> cached = categoryCache.get(cacheKey);
+        if (cached != null) {
+            setCategories(cached);
+            return;
+        }
+        int my = ++categoryId;
+        Thread th = new Thread(() -> {
+            try {
+                List<ModrinthClient.Category> list = cf ? new CurseForgeClient(cfKey.get()).categories(k)
+                        : creator.modrinth().categories(k);
+                Platform.runLater(() -> {
+                    categoryCache.put(cacheKey, list);
+                    if (my == categoryId) setCategories(list);
+                });
+            } catch (Exception e) {
+                log.accept("Categorias: " + e.getMessage());
+            }
+        }, "peppa-pack-categories");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    private void setCategories(List<ModrinthClient.Category> list) {
+        loadingFilters = true;
+        category.getItems().setAll(ALL);
+        category.getItems().addAll(list);
+        category.setValue(ALL);
+        loadingFilters = false;
     }
 
     private void reload() {
@@ -196,6 +321,10 @@ final class PackEditor {
     private void search() {
         String q = query.getText();
         boolean cf = curseforge();
+        ContentKind k = kind();
+        String s = sortValue();
+        ModrinthClient.Category c = category.getValue();
+        String cat = c == null || c == ALL ? null : c.name();
         int my = ++searchId;
         hideLink();
         if (cf && (cfKey.get() == null || cfKey.get().isBlank())) {
@@ -204,18 +333,30 @@ final class PackEditor {
             status.setText(t("editor.cf.noKey"));
             return;
         }
-        sourceNote.setText(cf
-                ? t("editor.cf.note")
-                : t("editor.modrinth.note"));
+        if (!cf && !k.onModrinth()) {
+            results.clear();
+            sourceNote.setText(t("editor.worldsOnlyCf"));
+            status.setText("");
+            return;
+        }
+        String note = cf ? t("editor.cf.note") : t("editor.modrinth.note");
+        String kindNote = switch (k) {
+            case SHADER -> t("editor.note.shader");
+            case DATAPACK -> t("editor.note.datapack");
+            case WORLD -> t("editor.note.world");
+            default -> "";
+        };
+        sourceNote.setText(kindNote.isEmpty() ? note : kindNote + "  " + note);
         status.setText(q.isBlank() ? t("editor.popular", profile.describe()) : t("editor.searching", q));
         background(() -> {
             List<ModpackCreator.Hit> hits = cf
-                    ? new CurseForgeClient(cfKey.get()).search(q, profile.mcVersion, profile.loader)
-                    : creator.modrinth().search(q, profile.mcVersion, profile.loader).stream()
+                    ? new CurseForgeClient(cfKey.get()).search(q, profile.mcVersion, profile.loader, k, s, cat)
+                    : creator.modrinth().search(q, profile.mcVersion, profile.loader, k, s, cat).stream()
                     .map(h -> new ModpackCreator.Hit(ModpackCreator.MODRINTH, h.projectId(), h.title(), h.description(),
                             h.iconUrl(), h.downloads(), h.author())).toList();
             Platform.runLater(() -> {
                 if (my != searchId) return;
+                resultsKind = k;
                 results.setAll(hits);
                 status.setText(t("editor.results", String.valueOf(hits.size()), cf ? "CurseForge" : "Modrinth"));
             });
@@ -225,6 +366,7 @@ final class PackEditor {
     private void add(ModpackCreator.Hit hit) {
         if (busy) return;
         busy = true;
+        ContentKind k = resultsKind;
         hideLink();
         status.setText(t("editor.adding", hit.title()));
         Progress pr = new Progress() {
@@ -241,9 +383,9 @@ final class PackEditor {
         Thread t = new Thread(() -> {
             try {
                 List<ModpackCreator.Entry> added = ModpackCreator.CURSEFORGE.equals(hit.source())
-                        ? creator.addCurseForge(profile, Long.parseLong(hit.id().substring(3)),
+                        ? creator.addCurseForge(profile, Long.parseLong(hit.id().substring(3)), k,
                         new CurseForgeClient(cfKey.get()), pr)
-                        : creator.addMod(profile, hit.id(), pr);
+                        : creator.addMod(profile, hit.id(), k, pr);
                 long deps = added.stream().filter(e -> e.dependency).count();
                 Platform.runLater(() -> {
                     reload();
@@ -422,7 +564,9 @@ final class PackEditor {
             Label title = new Label(e.title);
             title.getStyleClass().add("pack-name");
             String from = e.local ? t("editor.ownJar") : ModpackCreator.CURSEFORGE.equals(e.source) ? "CurseForge" : "Modrinth";
-            String tag = e.local ? from : from + (e.dependency ? " · " + t("editor.dependency") : "") + " · " + e.versionNumber;
+            String kindName = t(ContentKind.of(e.kind).key());
+            String tag = kindName + " · " + (e.local ? from
+                    : from + (e.dependency ? " · " + t("editor.dependency") : "") + " · " + e.versionNumber);
             Label info = new Label(tag);
             info.getStyleClass().addAll("muted", "small");
             VBox text = new VBox(2, title, info);

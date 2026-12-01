@@ -30,7 +30,7 @@ public final class ModrinthClient {
     public record Version(String id, String projectId, String versionNumber, String fileName, String url,
                           String sha1, String sha512, long size, List<Dependency> dependencies) {}
 
-    public record Project(String id, String title, String iconUrl) {}
+    public record Project(String id, String title, String iconUrl, String type) {}
 
     private final HttpClient http = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build();
@@ -46,15 +46,32 @@ public final class ModrinthClient {
         };
     }
 
+    /** Categoria para o filtro: name vai na busca, label aparece na tela. */
+    public record Category(String name, String label) {}
+
     public List<Hit> search(String query, String mc, String loader) throws IOException {
+        return search(query, mc, loader, ContentKind.MOD, null, null);
+    }
+
+    /**
+     * @param sort "relevance", "downloads", "newest", "updated" ou null (relevância com texto, downloads sem)
+     * @param category nome da categoria do Modrinth ou null
+     */
+    public List<Hit> search(String query, String mc, String loader, ContentKind kind, String sort, String category)
+            throws IOException {
+        if (!kind.onModrinth()) return List.of();
         JsonArray facets = new JsonArray();
-        JsonArray loaders = new JsonArray();
-        for (String t : loaderTags(loader, mc)) loaders.add("categories:" + t);
-        facets.add(loaders);
+        if (kind == ContentKind.MOD) {
+            JsonArray loaders = new JsonArray();
+            for (String t : loaderTags(loader, mc)) loaders.add("categories:" + t);
+            facets.add(loaders);
+        }
         facets.add(single("versions:" + mc));
-        facets.add(single("project_type:mod"));
+        facets.add(single("project_type:" + kind.modrinthType));
+        if (category != null && !category.isBlank()) facets.add(single("categories:" + category));
         String q = query == null ? "" : query.trim();
-        String url = "search?limit=25&index=" + (q.isEmpty() ? "downloads" : "relevance")
+        String index = sort != null ? sort : q.isEmpty() ? "downloads" : "relevance";
+        String url = "search?limit=30&index=" + enc(index)
                 + "&query=" + enc(q) + "&facets=" + enc(facets.toString());
         List<Hit> out = new ArrayList<>();
         for (JsonElement el : Json.arr(getObj(url), "hits")) {
@@ -68,10 +85,19 @@ public final class ModrinthClient {
 
     /** Versão mais nova do projeto compatível com a versão do jogo e o loader (prefere "release"). */
     public Optional<Version> latest(String projectIdOrSlug, String mc, String loader) throws IOException {
+        return latest(projectIdOrSlug, mc, loader, ContentKind.MOD);
+    }
+
+    /** Shaders e texturas não dependem do loader; data packs usam o "loader" datapack. */
+    public Optional<Version> latest(String projectIdOrSlug, String mc, String loader, ContentKind kind) throws IOException {
         JsonArray loaders = new JsonArray();
-        loaderTags(loader, mc).forEach(loaders::add);
-        String url = "project/" + enc(projectIdOrSlug) + "/version?loaders=" + enc(loaders.toString())
-                + "&game_versions=" + enc(single(mc).toString());
+        switch (kind) {
+            case MOD -> loaderTags(loader, mc).forEach(loaders::add);
+            case DATAPACK -> loaders.add("datapack");
+            default -> { }
+        }
+        String url = "project/" + enc(projectIdOrSlug) + "/version?game_versions=" + enc(single(mc).toString())
+                + (loaders.isEmpty() ? "" : "&loaders=" + enc(loaders.toString()));
         JsonArray arr = JsonParser.parseString(get(url)).getAsJsonArray();
         JsonObject best = null;
         for (JsonElement el : arr) {
@@ -91,7 +117,25 @@ public final class ModrinthClient {
 
     public Project project(String idOrSlug) throws IOException {
         JsonObject p = getObj("project/" + enc(idOrSlug));
-        return new Project(Json.str(p, "id"), Json.str(p, "title"), Json.str(p, "icon_url"));
+        return new Project(Json.str(p, "id"), Json.str(p, "title"), Json.str(p, "icon_url"), Json.str(p, "project_type"));
+    }
+
+    /** Categorias do Modrinth para um tipo de conteúdo (ex.: "adventure", "optimization", "realistic"). */
+    public List<Category> categories(ContentKind kind) throws IOException {
+        List<Category> out = new ArrayList<>();
+        if (!kind.onModrinth()) return out;
+        // Para o Modrinth, data packs usam as mesmas categorias dos mods.
+        String type = kind == ContentKind.DATAPACK ? "mod" : kind.modrinthType;
+        for (JsonElement el : JsonParser.parseString(get("tag/category")).getAsJsonArray()) {
+            JsonObject c = el.getAsJsonObject();
+            if (!type.equals(Json.str(c, "project_type"))) continue;
+            String name = Json.str(c, "name");
+            if (name == null) continue;
+            String label = Character.toUpperCase(name.charAt(0)) + name.substring(1).replace('-', ' ');
+            out.add(new Category(name, label));
+        }
+        out.sort((a, b) -> a.label().compareToIgnoreCase(b.label()));
+        return out;
     }
 
     private static Version parseVersion(JsonObject v) throws IOException {

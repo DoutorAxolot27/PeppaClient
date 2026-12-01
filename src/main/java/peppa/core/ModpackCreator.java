@@ -13,6 +13,9 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.zip.ZipInputStream;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -64,6 +67,8 @@ public final class ModpackCreator {
         public boolean local;
         /** "modrinth" (padrão, também para listas antigas) ou "curseforge". */
         public String source;
+        /** Nome do {@link ContentKind}; vazio = mod (listas antigas). */
+        public String kind;
 
         @Override
         public String toString() {
@@ -122,15 +127,27 @@ public final class ModpackCreator {
         Json.write(p.gameDir(dirs).resolve(FILE), pack);
     }
 
+    /** Onde o arquivo fica: mods/, shaderpacks/, resourcepacks/, datapacks/ ou saves/ (mapa = pasta). */
     private Path modPath(Profile p, Entry e) {
-        return p.gameDir(dirs).resolve("mods").resolve(e.fileName);
+        return p.gameDir(dirs).resolve(ContentKind.of(e.kind).folder).resolve(e.fileName);
+    }
+
+    public List<Entry> addMod(Profile p, String projectId, Progress pr) throws IOException {
+        return addMod(p, projectId, ContentKind.MOD, pr);
+    }
+
+    /** Tipo de um projeto do Modrinth (para dependências: quase sempre mod). */
+    private static ContentKind kindOf(String modrinthType) {
+        if (modrinthType == null) return ContentKind.MOD;
+        for (ContentKind k : ContentKind.values()) if (modrinthType.equals(k.modrinthType)) return k;
+        return ContentKind.MOD;
     }
 
     /**
-     * Adiciona um mod do Modrinth e, em seguida, as dependências obrigatórias.
-     * @return entradas novas (o mod pedido primeiro)
+     * Adiciona um projeto do Modrinth (mod, shader, textura ou data pack) e, em seguida, as dependências obrigatórias.
+     * @return entradas novas (o pedido primeiro)
      */
-    public List<Entry> addMod(Profile p, String projectId, Progress pr) throws IOException {
+    public List<Entry> addMod(Profile p, String projectId, ContentKind kind, Progress pr) throws IOException {
         Pack pack = load(p);
         Set<String> have = new HashSet<>();
         for (Entry e : pack.mods) if (e.projectId != null) have.add(e.projectId);
@@ -143,15 +160,23 @@ public final class ModpackCreator {
         while (!queue.isEmpty()) {
             Want w = queue.poll();
             ModrinthClient.Version v;
+            ModrinthClient.Project proj;
+            ContentKind k;
             if (w.versionId() != null) {
                 v = modrinth.version(w.versionId());
+                proj = modrinth.project(v.projectId());
+                k = w.dependency() ? kindOf(proj.type()) : kind;
             } else {
-                var found = modrinth.latest(w.projectId(), p.mcVersion, p.loader);
+                proj = modrinth.project(w.projectId());
+                // O Modrinth chama data packs de "mod"; o pedido principal usa a aba escolhida.
+                k = w.dependency() ? kindOf(proj.type()) : kind;
+                var found = modrinth.latest(proj.id(), p.mcVersion, p.loader, k);
                 if (found.isEmpty()) {
                     if (!w.dependency()) {
-                        throw new IOException("Esse mod não tem versão para " + p.mcVersion + " com " + p.loaderName());
+                        throw new IOException("\"" + proj.title() + "\" não tem versão para " + p.mcVersion
+                                + (k == ContentKind.MOD ? " com " + p.loaderName() : ""));
                     }
-                    pr.log("[aviso] dependência " + w.projectId() + " sem versão para " + p.describe());
+                    pr.log("[aviso] dependência " + proj.title() + " sem versão para " + p.describe());
                     continue;
                 }
                 v = found.get();
@@ -159,10 +184,10 @@ public final class ModpackCreator {
             if (have.contains(v.projectId())) continue;
             have.add(v.projectId());
 
-            ModrinthClient.Project proj = modrinth.project(v.projectId());
             pr.update(I18n.t("progress.downloading", proj.title()), -1);
             Entry e = new Entry();
             e.source = MODRINTH;
+            e.kind = k == ContentKind.MOD ? null : k.name();
             e.projectId = v.projectId();
             e.versionId = v.id();
             e.title = proj.title();
@@ -198,6 +223,11 @@ public final class ModpackCreator {
      * Mods bloqueados para download por terceiros geram {@link BlockedException} com o link da página.
      */
     public List<Entry> addCurseForge(Profile p, long modId, CurseForgeClient cf, Progress pr) throws IOException {
+        return addCurseForge(p, modId, ContentKind.MOD, cf, pr);
+    }
+
+    public List<Entry> addCurseForge(Profile p, long modId, ContentKind kind, CurseForgeClient cf, Progress pr)
+            throws IOException {
         Pack pack = load(p);
         Set<String> have = new HashSet<>();
         for (Entry e : pack.mods) if (e.projectId != null) have.add(e.projectId);
@@ -212,10 +242,11 @@ public final class ModpackCreator {
                 Want w = queue.poll();
                 if (have.contains("cf:" + w.modId())) continue;
                 CurseForgeClient.CfMod mod = cf.mod(w.modId());
-                var found = cf.latest(w.modId(), p.mcVersion, p.loader);
+                ContentKind k = w.dependency() ? ContentKind.ofCurseForgeClass(mod.classId()) : kind;
+                var found = cf.latest(w.modId(), p.mcVersion, p.loader, k);
                 if (found.isEmpty()) {
                     if (!w.dependency()) throw new IOException("\"" + mod.name() + "\" não tem versão para "
-                            + p.mcVersion + " com " + p.loaderName() + " no CurseForge.");
+                            + p.mcVersion + (k == ContentKind.MOD ? " com " + p.loaderName() : "") + " no CurseForge.");
                     pr.log("[aviso] dependência " + mod.name() + " sem versão para " + p.describe());
                     continue;
                 }
@@ -241,7 +272,9 @@ public final class ModpackCreator {
                 e.sha1 = f.sha1();
                 e.size = f.size();
                 e.dependency = w.dependency();
+                e.kind = k == ContentKind.MOD ? null : k.name();
                 downloader.download(new Downloader.Task(e.url, modPath(p, e), e.sha1, e.size));
+                if (k == ContentKind.WORLD) e.fileName = extractWorld(p, modPath(p, e), mod.name());
                 pack.mods.add(e);
                 added.add(e);
                 pr.log("Adicionado (CurseForge): " + e.title + " " + e.versionNumber + (e.dependency ? " (dependência)" : ""));
@@ -255,9 +288,60 @@ public final class ModpackCreator {
 
     public void remove(Profile p, Entry e) throws IOException {
         Pack pack = load(p);
-        pack.mods.removeIf(x -> x.fileName.equals(e.fileName));
-        Files.deleteIfExists(modPath(p, e));
+        pack.mods.removeIf(x -> x.fileName.equals(e.fileName) && Objects.equals(x.kind, e.kind));
+        deleteTree(modPath(p, e));
         save(p, pack);
+    }
+
+    private static void deleteTree(Path path) throws IOException {
+        if (!Files.exists(path)) return;
+        if (Files.isDirectory(path)) {
+            try (Stream<Path> s = Files.walk(path)) {
+                for (Path f : s.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(f);
+            }
+        } else {
+            Files.deleteIfExists(path);
+        }
+    }
+
+    /**
+     * Mapa baixado (.zip) vira uma pasta em saves/. Se o zip tiver uma pasta só por dentro, ela vira o mundo.
+     * @return nome da pasta do mundo
+     */
+    private String extractWorld(Profile p, Path zipFile, String title) throws IOException {
+        Path saves = zipFile.getParent();
+        Path tmp = Files.createTempDirectory(saves, ".peppa-world-");
+        try {
+            try (ZipInputStream zin = new ZipInputStream(Files.newInputStream(zipFile))) {
+                ZipEntry ze;
+                while ((ze = zin.getNextEntry()) != null) {
+                    Path out = tmp.resolve(ze.getName()).normalize();
+                    if (!out.startsWith(tmp)) throw new IOException("Arquivo inválido dentro do mapa: " + ze.getName());
+                    if (ze.isDirectory()) {
+                        Files.createDirectories(out);
+                    } else {
+                        Files.createDirectories(out.getParent());
+                        Files.copy(zin, out, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+            Path world = tmp;
+            if (!Files.exists(tmp.resolve("level.dat"))) {
+                try (Stream<Path> s = Files.list(tmp)) {
+                    List<Path> inside = s.toList();
+                    if (inside.size() == 1 && Files.isDirectory(inside.get(0))) world = inside.get(0);
+                }
+            }
+            String base = title.replaceAll("[\\\\/:*?\"<>|]", "").trim();
+            if (base.isEmpty()) base = "Mapa";
+            String name = base;
+            for (int i = 2; Files.exists(saves.resolve(name)); i++) name = base + " (" + i + ")";
+            Files.move(world, saves.resolve(name));
+            return name;
+        } finally {
+            deleteTree(tmp);
+            Files.deleteIfExists(zipFile);
+        }
     }
 
     public Entry addLocalJar(Profile p, Path jar) throws IOException {
@@ -289,13 +373,14 @@ public final class ModpackCreator {
         JsonArray files = new JsonArray();
         List<Entry> locals = new ArrayList<>();
         for (Entry e : pack.mods) {
-            if (e.local || e.url == null) {
+            // .jar próprio e mapas (já extraídos) vão dentro do arquivo, em overrides/
+            if (e.local || e.url == null || ContentKind.of(e.kind) == ContentKind.WORLD) {
                 locals.add(e);
                 continue;
             }
             Path f = modPath(p, e);
             JsonObject o = new JsonObject();
-            o.addProperty("path", "mods/" + e.fileName);
+            o.addProperty("path", ContentKind.of(e.kind).folder + "/" + e.fileName);
             JsonObject h = new JsonObject();
             h.addProperty("sha1", hash(f, "SHA-1"));
             h.addProperty("sha512", hash(f, "SHA-512"));
@@ -325,7 +410,18 @@ public final class ModpackCreator {
             zip.putNextEntry(new ZipEntry("modrinth.index.json"));
             zip.write(Json.GSON.toJson(idx).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
-            for (Entry e : locals) addFile(zip, "overrides/mods/" + e.fileName, modPath(p, e));
+            for (Entry e : locals) {
+                Path src = modPath(p, e);
+                if (Files.isDirectory(src)) {
+                    try (Stream<Path> s = Files.walk(src)) {
+                        for (Path f : s.filter(Files::isRegularFile).toList()) {
+                            addFile(zip, "overrides/" + game.relativize(f).toString().replace('\\', '/'), f);
+                        }
+                    }
+                } else {
+                    addFile(zip, "overrides/" + ContentKind.of(e.kind).folder + "/" + e.fileName, src);
+                }
+            }
             if (includeConfig && Files.isDirectory(game.resolve("config"))) {
                 try (Stream<Path> s = Files.walk(game.resolve("config"))) {
                     for (Path f : s.filter(Files::isRegularFile).toList()) {

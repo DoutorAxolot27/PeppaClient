@@ -225,6 +225,34 @@ public final class MicrosoftAuth {
         }
     }
 
+    /**
+     * Troca a skin da conta original no Minecraft (como no site oficial): vale no jogo e em qualquer servidor.
+     * @param slim true = braços finos (Alex), false = normais (Steve)
+     */
+    public void uploadSkin(Account a, java.nio.file.Path png, boolean slim, Progress pr) throws IOException {
+        if (a == null || !a.isMicrosoft()) throw new IOException("Só contas originais (Microsoft) podem trocar a skin no jogo.");
+        ensureFresh(a, pr);
+        String boundary = "----PeppaClient" + System.nanoTime();
+        byte[] file = java.nio.file.Files.readAllBytes(png);
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        String head = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"variant\"\r\n\r\n" + (slim ? "slim" : "classic") + "\r\n"
+                + "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"skin.png\"\r\n"
+                + "Content-Type: image/png\r\n\r\n";
+        body.write(head.getBytes(StandardCharsets.UTF_8));
+        body.write(file);
+        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.minecraftservices.com/minecraft/profile/skins"))
+                .timeout(Duration.ofSeconds(60))
+                .header("Authorization", "Bearer " + a.accessToken)
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build();
+        HttpResponse<String> r = send(req);
+        if (r.statusCode() == 401) throw new IOException("Sessão da conta original expirou. Entre de novo com Microsoft.");
+        if (r.statusCode() / 100 != 2) throw new HttpError(r.statusCode(), "minecraft/profile/skins", r.body());
+    }
+
     private static String enc(String s) {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }

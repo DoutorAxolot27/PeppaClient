@@ -147,12 +147,18 @@ final class SkinView3D extends Pane {
 
     /** Troca a skin e a pose (seed = identificador da conta; mesma conta, mesma pose). */
     void setSkin(Image skin, long seed) {
+        setSkin(skin, seed, null);
+    }
+
+    /** @param slimOverride true = braços finos, false = normais, null = descobre pela skin */
+    void setSkin(Image skin, long seed, Boolean slimOverride) {
         skin = SkinRenderer.normalize(skin);
         Image tex = upscale(skin, true);
         Image outerTex = upscale(skin, false);
         boolean modern = skin.getHeight() >= 64;
         PixelReader r = skin.getPixelReader();
-        boolean slim = modern && (r.getArgb(54, 24) >>> 24) == 0 && (r.getArgb(54, 30) >>> 24) == 0;
+        boolean slim = slimOverride != null ? slimOverride
+                : modern && (r.getArgb(54, 24) >>> 24) == 0 && (r.getArgb(54, 30) >>> 24) == 0;
         int aw = slim ? 3 : 4;
         double tw = skin.getWidth();
         double th = skin.getHeight();

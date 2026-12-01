@@ -32,6 +32,9 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **3D character** with a pose of its own for each account (drag to turn it).
 - **6 languages:** Português, English, Español, Русский, 日本語 and 中文 (Settings → Language).
 - **Account chip** in the top bar, a **STOP** button while the game is open (with a warning), and a **version per favorite server** (vanilla by default, never a modpack by accident).
+- **Normal or Slim arms** saved per wardrobe skin (also in each skin's **⋯** menu, handy after importing a whole folder).
+- **Everything in the modpack editor:** tabs for **Mods, Shaders, Resource packs, Data packs and Maps**, with sorting (relevance, downloads, newest, updated) and a category filter.
+- **Your data is protected:** only one Peppa Client can be open per data folder, `config.json` gets automatic backups in `backups/`, and each profile keeps a copy of itself in its folder, so lost profiles and wardrobe skins come back on their own.
 
 ### Running
 
@@ -54,7 +57,9 @@ To build the folder with the `.bat` launcher:
 .\gradlew.bat zipWindows
 ```
 
-Produces `dist\windows\PeppaClient\PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher) and `dist\windows\PeppaClient-<version>-windows.zip` for sharing. Playing 1.8.9 still requires Java 8 installed.
+Produces `dist\windows\PeppaClient\PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher) and `dist\windows\PeppaClient-<version>-windows.zip` for sharing. If a version needs a Java you don't have (8, 17, 21…), the launcher downloads it.
+
+> **"Windows protected your PC" warning:** Peppa Client is not code-signed yet. A code-signing certificate is a paid license that Windows uses to recognize the publisher, and we don't have one yet. That's why SmartScreen shows the blue warning the first time. To open it, click **More info → Run anyway**. The source code is all here on GitHub, and the `.exe` in the Releases is built from it.
 
 ### Microsoft login (original accounts)
 
@@ -173,6 +178,9 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Personagem em 3D** com uma pose própria para cada conta (arraste para girar).
 - **6 idiomas:** Português, English, Español, Русский, 日本語 e 中文 (Configurações → Idioma).
 - **Conta em uso no topo**, botão **ENCERRAR** enquanto o jogo está aberto (com aviso) e **versão por servidor favorito** (vanilla por padrão, nunca um modpack sem querer).
+- **Braços Normal ou Slim** salvos em cada skin do guarda-roupa (também no menu **⋯** de cada skin, útil depois de importar uma pasta inteira).
+- **Tudo no editor de modpack:** abas de **Mods, Shaders, Texturas, Data packs e Mapas**, com ordem (relevância, downloads, novos, atualizados) e filtro de categoria.
+- **Seus dados protegidos:** só um Peppa Client aberto por pasta de dados, backups automáticos do `config.json` em `backups/`, e cada perfil guarda uma cópia de si na própria pasta: perfis e skins do guarda-roupa que sumirem voltam sozinhos.
 
 ### Rodar
 
@@ -195,7 +203,9 @@ Para gerar a pasta com o executável `.bat`:
 .\gradlew.bat zipWindows
 ```
 
-Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não precisa de Java instalado para abrir o launcher), e `dist\windows\PeppaClient-<versão>-windows.zip` para compartilhar. Para jogar a 1.8.9 ainda é preciso um Java 8 instalado.
+Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não precisa de Java instalado para abrir o launcher), e `dist\windows\PeppaClient-<versão>-windows.zip` para compartilhar. Se uma versão precisar de um Java que você não tem (8, 17, 21…), o launcher baixa sozinho.
+
+> **Aviso "O Windows protegeu o computador":** o Peppa Client ainda não tem assinatura digital. O certificado de assinatura de código é uma licença paga que o Windows usa para reconhecer quem publicou o programa, e ainda não temos um. Por isso o SmartScreen mostra o aviso azul na primeira vez. Para abrir, clique em **Mais informações → Executar assim mesmo**. O código está todo aqui no GitHub, e o `.exe` das Releases é gerado a partir dele.
 
 ### Login Microsoft (contas originais)
 

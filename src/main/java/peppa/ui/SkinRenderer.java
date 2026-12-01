@@ -41,10 +41,15 @@ final class SkinRenderer {
     }
 
     static WritableImage body(Image skin, boolean back, int scale) {
+        return body(skin, back, scale, null);
+    }
+
+    /** @param slimOverride true = braços finos, false = normais, null = descobre pela skin */
+    static WritableImage body(Image skin, boolean back, int scale, Boolean slimOverride) {
         skin = normalize(skin);
         PixelReader r = skin.getPixelReader();
         boolean modern = skin.getHeight() >= 64;
-        boolean slim = modern && alpha(r, 54, 24) == 0 && alpha(r, 54, 30) == 0;
+        boolean slim = slimOverride != null ? slimOverride : modern && alpha(r, 54, 24) == 0 && alpha(r, 54, 30) == 0;
         int aw = slim ? 3 : 4;
         int[] c = new int[W * H];
 

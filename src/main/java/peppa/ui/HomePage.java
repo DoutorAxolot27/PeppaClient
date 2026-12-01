@@ -160,12 +160,13 @@ final class HomePage implements Page {
     // ---------------------------------------------------------------- personagem
 
     private void loadSkin(Account a) {
-        String key = (a == null ? "" : a.uuid + "|" + a.skinPath) + "|" + app.cfg.mode;
+        String key = (a == null ? "" : a.uuid + "|" + a.skinPath + "|" + app.cfg.skinModelFor(a)) + "|" + app.cfg.mode;
         if (key.equals(skinKey)) return;
         skinKey = key;
         // Pose fixa por pessoa: vem do UUID da conta.
         long seed = a == null ? 0 : a.uuid.hashCode();
-        setSkin(SkinRenderer.placeholder(app.george()), seed);
+        Boolean slim = app.cfg.slimFor(a);
+        setSkin(SkinRenderer.placeholder(app.george()), seed, slim);
         if (a == null) return;
         app.background("peppa-skin", () -> {
             Path p = app.skins.skinFor(a);
@@ -173,13 +174,13 @@ final class HomePage implements Page {
             Image img = new Image(p.toUri().toString());
             if (img.isError() || img.getWidth() != 64) return;
             PeppaApp.ui(() -> {
-                if (key.equals(skinKey)) setSkin(img, seed);
+                if (key.equals(skinKey)) setSkin(img, seed, slim);
             });
         });
     }
 
-    private void setSkin(Image img, long seed) {
-        model3d.setSkin(img, seed);
+    private void setSkin(Image img, long seed, Boolean slim) {
+        model3d.setSkin(img, seed, slim);
         headIcon.setImage(SkinRenderer.head(img, 4));
     }
 

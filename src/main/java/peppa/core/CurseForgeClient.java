@@ -26,7 +26,7 @@ public final class CurseForgeClient {
     public record CfFile(long modId, long fileId, String displayName, String fileName, String url, String sha1,
                          long size, List<Long> requiredMods) {}
 
-    public record CfMod(long id, String name, String iconUrl, String websiteUrl) {}
+    public record CfMod(long id, String name, String iconUrl, String websiteUrl, long classId) {}
 
     private final String key;
     private final HttpClient http = HttpClient.newBuilder()
@@ -51,10 +51,31 @@ public final class CurseForgeClient {
     }
 
     public List<ModpackCreator.Hit> search(String query, String mc, String loader) throws IOException {
-        StringBuilder url = new StringBuilder("mods/search?gameId=" + MINECRAFT + "&classId=" + MODS
-                + "&pageSize=25&sortField=2&sortOrder=desc&gameVersion=" + enc(mc));
-        int lt = loaderType(loader);
+        return search(query, mc, loader, ContentKind.MOD, null, null);
+    }
+
+    /** Campo de ordenação do CurseForge: 2 popularidade, 3 atualizado, 6 downloads, 11 lançamento. */
+    static int sortField(String sort) {
+        if (sort == null) return 2;
+        return switch (sort) {
+            case "downloads" -> 6;
+            case "newest" -> 11;
+            case "updated" -> 3;
+            default -> 2;
+        };
+    }
+
+    /**
+     * @param sort "relevance", "downloads", "newest", "updated" ou null
+     * @param category id da categoria do CurseForge (texto) ou null
+     */
+    public List<ModpackCreator.Hit> search(String query, String mc, String loader, ContentKind kind, String sort,
+                                           String category) throws IOException {
+        StringBuilder url = new StringBuilder("mods/search?gameId=" + MINECRAFT + "&classId=" + kind.curseforgeClass
+                + "&pageSize=30&sortField=" + sortField(sort) + "&sortOrder=desc&gameVersion=" + enc(mc));
+        int lt = kind == ContentKind.MOD ? loaderType(loader) : 0;
         if (lt > 0) url.append("&modLoaderType=").append(lt);
+        if (category != null && !category.isBlank()) url.append("&categoryId=").append(enc(category));
         if (query != null && !query.isBlank()) url.append("&searchFilter=").append(enc(query.trim()));
         List<ModpackCreator.Hit> out = new ArrayList<>();
         for (JsonElement el : Json.arr(get(url.toString()), "data")) {
@@ -73,11 +94,34 @@ public final class CurseForgeClient {
         JsonObject m = Json.obj(get("mods/" + id), "data");
         JsonObject logo = Json.obj(m, "logo");
         return new CfMod(id, Json.str(m, "name"), logo == null ? null : Json.str(logo, "thumbnailUrl"),
-                Json.str(Json.obj(m, "links"), "websiteUrl"));
+                Json.str(Json.obj(m, "links"), "websiteUrl"), Json.num(m, "classId", MODS));
+    }
+
+    /** Categorias do CurseForge para um tipo de conteúdo (name = id numérico em texto). */
+    public List<ModrinthClient.Category> categories(ContentKind kind) throws IOException {
+        List<ModrinthClient.Category> out = new ArrayList<>();
+        for (JsonElement el : Json.arr(get("categories?gameId=" + MINECRAFT + "&classId=" + kind.curseforgeClass), "data")) {
+            JsonObject c = el.getAsJsonObject();
+            if (c.has("isClass") && c.get("isClass").getAsBoolean()) continue;
+            String name = Json.str(c, "name");
+            if (name != null) out.add(new ModrinthClient.Category(String.valueOf(Json.num(c, "id", 0)), name));
+        }
+        out.sort((a, b) -> a.label().compareToIgnoreCase(b.label()));
+        return out;
     }
 
     /** Arquivo mais novo do mod para a versão e o loader (prefere "release"). */
     public Optional<CfFile> latest(long modId, String mc, String loader) throws IOException {
+        return latest(modId, mc, loader, ContentKind.MOD);
+    }
+
+    /** Shaders, texturas, data packs e mapas não têm loader: busca só pela versão do jogo. */
+    public Optional<CfFile> latest(long modId, String mc, String loader, ContentKind kind) throws IOException {
+        if (kind != ContentKind.MOD) {
+            Optional<CfFile> f = latest(modId, mc, 0);
+            // Muitos shaders não marcam a versão exata do jogo, e funcionam em várias.
+            return f.isPresent() || kind != ContentKind.SHADER ? f : latest(modId, null, 0);
+        }
         Optional<CfFile> f = latest(modId, mc, loaderType(loader));
         // Na 1.20.1 muitos mods de NeoForge estão marcados só como Forge.
         if (f.isEmpty() && "neoforge".equalsIgnoreCase(loader) && "1.20.1".equals(mc)) f = latest(modId, mc, 1);
@@ -85,7 +129,8 @@ public final class CurseForgeClient {
     }
 
     private Optional<CfFile> latest(long modId, String mc, int lt) throws IOException {
-        String url = "mods/" + modId + "/files?pageSize=30&gameVersion=" + enc(mc) + (lt > 0 ? "&modLoaderType=" + lt : "");
+        String url = "mods/" + modId + "/files?pageSize=30" + (mc != null ? "&gameVersion=" + enc(mc) : "")
+                + (lt > 0 ? "&modLoaderType=" + lt : "");
         JsonObject best = null;
         for (JsonElement el : Json.arr(get(url), "data")) {
             JsonObject f = el.getAsJsonObject();

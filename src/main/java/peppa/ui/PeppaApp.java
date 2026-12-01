@@ -114,6 +114,15 @@ public final class PeppaApp extends Application {
     @Override
     public void start(Stage stage) throws IOException {
         this.stage = stage;
+        if (!peppa.core.InstanceLock.acquire(dirs)) {
+            // Já tem um Peppa Client aberto nesta pasta: abrir outro faria um apagar o que o outro salvou.
+            Alert a = new Alert(Alert.AlertType.INFORMATION, "O Peppa Client já está aberto.\n"
+                    + "Peppa Client is already running.");
+            a.setHeaderText("Peppa Client");
+            a.showAndWait();
+            Platform.exit();
+            return;
+        }
         cfg = Config.load(dirs);
         installer = new GameInstaller(dirs);
         launcher = new GameLauncher(dirs, installer);

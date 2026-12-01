@@ -15,6 +15,20 @@ public final class Account {
     public String xuid;
     /** Skin escolhida no launcher (.png). Vazio = skin do nome/conta. */
     public String skinPath;
+    /** Modelo dos braços: "classic" (normal, 4 px), "slim" (3 px) ou vazio = descobre pela skin. */
+    public String skinModel;
+
+    /** true = slim, false = normal, null = automático (pela skin). */
+    public Boolean slimOverride() {
+        return slim(skinModel);
+    }
+
+    /** "slim" → true, "classic" → false, qualquer outra coisa → null (automático). */
+    public static Boolean slim(String model) {
+        if ("slim".equals(model)) return true;
+        if ("classic".equals(model)) return false;
+        return null;
+    }
 
     public Account() {}
 

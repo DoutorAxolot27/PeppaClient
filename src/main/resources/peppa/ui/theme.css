@@ -202,3 +202,13 @@
 .button.account-chip:hover { -fx-background-color: rgba(127,71,255,0.25); }
 .chip-name { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -text; }
 .chip-type { -fx-font-size: 10px; -fx-text-fill: -muted; }
+
+/* Automático / Normal / Slim */
+.toggle-button.model-toggle { -fx-padding: 5 8; -fx-font-size: 12px; -fx-cursor: hand; }
+.toggle-button.model-toggle:selected { -fx-background-color: -red; -fx-border-color: -red; -fx-text-fill: white; -fx-font-weight: bold; }
+
+/* abas de tipo no editor de modpack (mods, shaders, texturas, data packs, mapas) */
+.kind-tab { -fx-background-color: rgba(0,0,0,0.22); -fx-background-radius: 16; -fx-border-color: -line-strong;
+    -fx-border-radius: 16; -fx-text-fill: -muted; -fx-padding: 5 13 5 13; -fx-cursor: hand; }
+.kind-tab:hover { -fx-text-fill: -text; -fx-border-color: rgba(127,71,255,0.7); }
+.kind-tab:selected { -fx-background-color: rgba(127,71,255,0.28); -fx-border-color: -purple; -fx-text-fill: white; }

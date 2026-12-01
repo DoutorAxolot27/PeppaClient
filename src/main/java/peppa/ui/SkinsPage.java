@@ -7,10 +7,14 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.TransferMode;
@@ -49,6 +53,12 @@ final class SkinsPage implements Page {
     private final TextField search = new TextField();
     private final Label searchStatus = new Label();
     private Path currentFile;
+    private Image currentImage;
+    private final ToggleButton modelAuto = new ToggleButton(t("skins.model.auto"));
+    private final ToggleButton modelClassic = new ToggleButton(t("skins.model.classic"));
+    private final ToggleButton modelSlim = new ToggleButton(t("skins.model.slim"));
+    private final Button upload = new Button(t("skins.upload"));
+    private boolean loadingModel;
 
     SkinsPage(PeppaApp app) {
         this.app = app;
@@ -82,6 +92,29 @@ final class SkinsPage implements Page {
         reset.setMaxWidth(Double.MAX_VALUE);
         reset.setOnAction(e -> resetSkin());
 
+        // modelo dos braços: automático (pela skin), normal (Steve, 4 px) ou slim (Alex, 3 px)
+        ToggleGroup modelGroup = new ToggleGroup();
+        for (ToggleButton tb : new ToggleButton[]{modelAuto, modelClassic, modelSlim}) {
+            tb.setToggleGroup(modelGroup);
+            tb.getStyleClass().add("model-toggle");
+            tb.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(tb, Priority.ALWAYS);
+        }
+        modelGroup.selectedToggleProperty().addListener((o, oldT, newT) -> {
+            if (newT == null) {
+                oldT.setSelected(true);
+                return;
+            }
+            if (!loadingModel) setModel(newT == modelSlim ? "slim" : newT == modelClassic ? "classic" : null);
+        });
+        Label modelLabel = new Label(t("skins.model"));
+        modelLabel.getStyleClass().addAll("muted", "small");
+        HBox modelRow = new HBox(6, modelAuto, modelClassic, modelSlim);
+
+        upload.getStyleClass().add("msa");
+        upload.setMaxWidth(Double.MAX_VALUE);
+        upload.setOnAction(e -> uploadToOriginal());
+
         Label hint = new Label(t("skins.hint"));
         hint.setMinHeight(Region.USE_PREF_SIZE);
         hint.setWrapText(true);
@@ -89,7 +122,7 @@ final class SkinsPage implements Page {
 
         Region grow = new Region();
         VBox.setVgrow(grow, Priority.ALWAYS);
-        VBox now = new VBox(10, nowTitle, who, source, views, keep, reset, grow, hint);
+        VBox now = new VBox(10, nowTitle, who, source, views, modelLabel, modelRow, keep, reset, upload, grow, hint);
         now.getStyleClass().add("card");
         now.setPrefWidth(400);
         now.setMinWidth(380);
@@ -155,7 +188,14 @@ final class SkinsPage implements Page {
         Account a = app.currentAccount();
         renderCloset();
         currentFile = null;
+        currentImage = null;
         who.setText(a == null ? t("skins.noAccount") : a.username);
+        loadingModel = true;
+        String model = app.cfg.skinModelFor(a);
+        (("slim".equals(model)) ? modelSlim : "classic".equals(model) ? modelClassic : modelAuto).setSelected(true);
+        loadingModel = false;
+        upload.setVisible(a != null && a.isMicrosoft());
+        upload.setManaged(a != null && a.isMicrosoft());
         render(SkinRenderer.placeholder(app.george()), front, back, SCALE);
         if (a == null) {
             source.setText(t("skins.noAccount.hint"));
@@ -171,6 +211,7 @@ final class SkinsPage implements Page {
             PeppaApp.ui(() -> {
                 if (img != null && !img.isError() && img.getWidth() == 64) {
                     currentFile = p;
+                    currentImage = img;
                     render(img, front, back, SCALE);
                     if (!custom) source.setText(t("skins.official", a.username));
                 } else if (!custom) {
@@ -185,9 +226,69 @@ final class SkinsPage implements Page {
         return app.cfg.wardrobe.stream().filter(w -> file.equals(w.file)).map(w -> w.name).findFirst().orElse(null);
     }
 
-    private static void render(Image skin, ImageView f, ImageView b, int scale) {
-        f.setImage(SkinRenderer.body(skin, false, scale));
-        b.setImage(SkinRenderer.body(skin, true, scale));
+    /**
+     * Guarda o modelo escolhido: na skin do guarda-roupa que está vestida (vale para qualquer conta que a vestir)
+     * ou, se a skin não veio do guarda-roupa, na própria conta. Redesenha tudo (o 3D do início também).
+     */
+    private void setModel(String model) {
+        Account a = app.currentAccount();
+        if (a == null) return;
+        Config.WardrobeItem worn = app.cfg.wornItem(a);
+        if (worn != null) worn.model = model;
+        else a.skinModel = model;
+        app.save();
+        if (currentImage != null) render(currentImage, front, back, SCALE);
+        if (worn != null) renderCloset();
+        app.refreshAll();
+        app.status(t("skins.model.saved", modelName(model)));
+    }
+
+    /** Muda o modelo de uma skin do guarda-roupa pelo menu "⋯" (útil depois de importar uma pasta inteira). */
+    private void setItemModel(Config.WardrobeItem it, String model) {
+        it.model = model;
+        app.save();
+        app.status(t("skins.model.savedFor", it.name, modelName(model)));
+        app.refreshAll();
+        shown();
+    }
+
+    private static String modelName(String model) {
+        return model == null ? t("skins.model.auto")
+                : "slim".equals(model) ? t("skins.model.slim") : t("skins.model.classic");
+    }
+
+    /** Conta original: envia a skin com o modelo escolhido para a conta Minecraft (vale no jogo e nos servidores). */
+    private void uploadToOriginal() {
+        Account a = app.currentAccount();
+        if (a == null || !a.isMicrosoft() || currentFile == null) return;
+        if (!app.confirm(t("skins.upload"), t("skins.upload.confirm", a.username))) return;
+        Boolean chosen = app.cfg.slimFor(a);
+        boolean slim = chosen != null ? chosen
+                : currentImage != null && currentImage.getHeight() >= 64
+                && (currentImage.getPixelReader().getArgb(54, 24) >>> 24) == 0;
+        Path file = currentFile;
+        app.status(t("skins.upload.sending"));
+        app.background("peppa-skin-upload", () -> {
+            try {
+                new peppa.core.MicrosoftAuth(app.cfg.msaClientId()).uploadSkin(a, file, slim, app.progress());
+                app.save();
+                PeppaApp.ui(() -> {
+                    app.progressDone();
+                    app.status(t("skins.upload.done"));
+                });
+            } catch (Exception e) {
+                PeppaApp.ui(() -> {
+                    app.progressDone();
+                    app.alert(t("skins.upload"), t("common.error", e.getMessage()));
+                });
+            }
+        });
+    }
+
+    private void render(Image skin, ImageView f, ImageView b, int scale) {
+        Boolean slim = app.cfg.slimFor(app.currentAccount());
+        f.setImage(SkinRenderer.body(skin, false, scale, slim));
+        b.setImage(SkinRenderer.body(skin, true, scale, slim));
     }
 
     // ---------------------------------------------------------------- guarda-roupa
@@ -209,10 +310,14 @@ final class SkinsPage implements Page {
             ImageView thumb = new ImageView();
             thumb.setSmooth(false);
             Image img = new Image(Path.of(it.file).toUri().toString());
-            if (!img.isError() && img.getWidth() == 64) thumb.setImage(SkinRenderer.body(img, false, 4));
+            if (!img.isError() && img.getWidth() == 64) {
+                thumb.setImage(SkinRenderer.body(img, false, 4, Account.slim(it.model)));
+            }
             Label n = new Label(it.name);
             n.getStyleClass().add("item-title");
             n.setMaxWidth(130);
+            Label model = new Label(modelName(it.model));
+            model.getStyleClass().addAll("muted", "small");
             Button wear = new Button(wearing ? "✓ " + t("skins.wearingNow") : t("skins.wear"));
             wear.getStyleClass().add(wearing ? "red" : "btn-fill");
             wear.setDisable(wearing || a == null);
@@ -223,7 +328,7 @@ final class SkinsPage implements Page {
             more.setOnAction(e -> itemMenu(it).show(more, Side.BOTTOM, 0, 4));
             HBox actions = new HBox(6, wear, more);
             actions.setAlignment(Pos.CENTER);
-            VBox card = new VBox(8, thumb, n, actions);
+            VBox card = new VBox(6, thumb, n, model, actions);
             card.setAlignment(Pos.CENTER);
             card.getStyleClass().add("row-card");
             card.setPrefWidth(150);
@@ -251,7 +356,15 @@ final class SkinsPage implements Page {
         open.setOnAction(e -> app.openPath(Path.of(it.file).getParent()));
         MenuItem del = new MenuItem(t("skins.removeFromCloset"));
         del.setOnAction(e -> removeItem(it));
-        return new ContextMenu(rename, open, del);
+        // Modelo dos braços desta skin (marca com ✓ o atual)
+        Menu model = new Menu(t("skins.model") + ":  " + modelName(it.model));
+        for (String m : new String[]{null, "classic", "slim"}) {
+            boolean cur = m == null ? it.model == null : m.equals(it.model);
+            MenuItem mi = new MenuItem((cur ? "✓  " : "     ") + modelName(m));
+            mi.setOnAction(e -> setItemModel(it, m));
+            model.getItems().add(mi);
+        }
+        return new ContextMenu(model, new SeparatorMenuItem(), rename, open, del);
     }
 
     private void wear(Config.WardrobeItem it) {
@@ -353,7 +466,9 @@ final class SkinsPage implements Page {
             return;
         }
         try {
-            store(currentFile, t("skins.skinOf", a.username));
+            Config.WardrobeItem it = store(currentFile, t("skins.skinOf", a.username));
+            it.model = a.skinModel; // leva junto o modelo escolhido
+            app.save();
             app.status(t("skins.kept"));
             shown();
         } catch (Exception e) {
