@@ -173,8 +173,29 @@ public final class PeppaApp extends Application {
         show("home");
         log(AppInfo.NAME + " " + AppInfo.VERSION + " · dados em " + dirs.root);
         javas.forEach(j -> log("Java encontrado: " + j));
+        // Fechou a janela principal = fecha o launcher de vez. Sem isso, uma janela que travou podia deixar o
+        // programa rodando escondido, segurando a trava ("o Peppa Client já está aberto"). O jogo, se estiver
+        // aberto, continua: ele é outro processo.
+        stage.setOnCloseRequest(e -> shutdown());
         stage.show();
         checkUpdate();
+    }
+
+    private static volatile boolean shuttingDown;
+
+    private void shutdown() {
+        if (shuttingDown) return;
+        shuttingDown = true;
+        Platform.exit();
+        Thread killer = new Thread(() -> {
+            try {
+                Thread.sleep(3000); // tempo para salvar e avisar "offline" na conta APSO
+            } catch (InterruptedException ignored) {
+            }
+            System.exit(0);
+        }, "peppa-exit");
+        killer.setDaemon(true);
+        killer.start();
     }
 
     String css() {

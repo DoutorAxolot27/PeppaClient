@@ -301,7 +301,13 @@ public final class OptiFine {
             Files.deleteIfExists(out);
             throw new IOException("O Patcher do OptiFine falhou: " + log.trim());
         }
-        for (String line : log.split("\\R")) if (!line.isBlank()) pr.log("[optifine] " + line);
+        // O Patcher escreve uma linha por arquivo ("Mod: abc.class", "Same: …"): no log do launcher vai só o resumo
+        // e o que parecer erro.
+        Pattern perFile = Pattern.compile("^[A-Z][a-z]+: [^ ]+$"); // "Mod: x.class", "Same: assets/…"
+        long files = log.lines().filter(l -> perFile.matcher(l.trim()).matches()).count();
+        log.lines().map(String::trim).filter(l -> !l.isEmpty() && !perFile.matcher(l).matches())
+                .limit(20).forEach(l -> pr.log("[optifine] " + l));
+        pr.log("[optifine] " + files + " arquivos do jogo preparados");
     }
 
     /** Perfis Forge: põe (ou tira) a cópia do OptiFine em mods/. */
