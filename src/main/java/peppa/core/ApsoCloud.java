@@ -51,7 +51,7 @@ public final class ApsoCloud {
         }
     }
 
-    public record Peer(String id, String username, String mcName, List<Presence> presence) {
+    public record Peer(String id, String username, String mcName, boolean mcVerified, List<Presence> presence) {
         /** Status mais recente entre os apps em que está online (ou null). */
         public Presence onlineIn() {
             Presence best = null;
@@ -203,18 +203,108 @@ public final class ApsoCloud {
         call("PATCH", "/rest/v1/profiles?id=eq." + s.userId, body, s.accessToken);
     }
 
+    // ================================================================= nick do Minecraft (✓)
+
+    /** Meu perfil: apelido, nick vinculado e se perdi o apelido para o dono verificado do nick. */
+    public record Me(String username, String mcName, boolean mcVerified, String renamedFrom) {}
+
+    public Me me(Session s) throws IOException {
+        refreshIfNeeded(s);
+        JsonArray a;
+        try {
+            a = call("GET", "/rest/v1/profiles?select=" + "username,mc_name,mc_verified,renamed_from"
+                    + "&id=eq." + s.userId, null, s.accessToken).getAsJsonArray();
+        } catch (CloudException e) {
+            if (!missingLinkColumn(e)) throw e; // banco ainda sem o 002: tenta sem as colunas só desta vez
+            a = call("GET", "/rest/v1/profiles?select=username,mc_name&id=eq." + s.userId, null, s.accessToken).getAsJsonArray();
+        }
+        if (a.isEmpty()) return new Me(s.username, null, false, null);
+        JsonObject o = a.get(0).getAsJsonObject();
+        boolean v = o.has("mc_verified") && !o.get("mc_verified").isJsonNull() && o.get("mc_verified").getAsBoolean();
+        String user = Json.str(o, "username");
+        s.username = user;
+        return new Me(user, Json.str(o, "mc_name"), v, Json.str(o, "renamed_from"));
+    }
+
+    /**
+     * Vincula a conta original do Minecraft: prova para a Mojang que o nick é seu (o mesmo "join" que os
+     * servidores conferem) e a função link-minecraft do Supabase confirma com a Mojang. O token da conta
+     * Microsoft só vai para a Mojang, nunca para o servidor da APSO.
+     * @return o apelido APSO novo (igual ao nick do jogo)
+     */
+    public String linkMinecraft(Session s, Account mc) throws IOException {
+        if (mc == null || !mc.isMicrosoft() || mc.accessToken == null) throw new CloudException(400, I18n.t("apso.err.needOriginal"));
+        refreshIfNeeded(s);
+        String serverId = sha256Hex(s.userId).substring(0, 16) + randomHex(16);
+        // 1. "entrei num servidor" para a Mojang (só a Mojang vê o token)
+        JsonObject join = new JsonObject();
+        join.addProperty("accessToken", mc.accessToken);
+        join.addProperty("selectedProfile", mc.uuid.replace("-", ""));
+        join.addProperty("serverId", serverId);
+        HttpRequest jr = HttpRequest.newBuilder(URI.create("https://sessionserver.mojang.com/session/minecraft/join"))
+                .timeout(Duration.ofSeconds(20)).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(join.toString())).build();
+        try {
+            HttpResponse<String> r = http.send(jr, HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 204 && r.statusCode() != 200) throw new CloudException(r.statusCode(), I18n.t("apso.err.mojang"));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrompido", e);
+        }
+        // 2. a função da APSO confere com a Mojang e troca o apelido
+        JsonObject body = new JsonObject();
+        body.addProperty("mc_name", mc.username);
+        body.addProperty("server_id", serverId);
+        JsonElement r;
+        try {
+            r = call("POST", "/functions/v1/link-minecraft", body, s.accessToken);
+        } catch (CloudException e) {
+            if (e.code == 404) throw new CloudException(404, I18n.t("apso.err.noFunction"));
+            if (e.code == 403) throw new CloudException(403, I18n.t("apso.err.mojang"));
+            throw e;
+        }
+        String name = r == null ? mc.username : Json.str(r.getAsJsonObject(), "username");
+        s.username = name;
+        return name;
+    }
+
+    private static String sha256Hex(String text) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String randomHex(int chars) {
+        byte[] b = new byte[chars / 2];
+        new java.security.SecureRandom().nextBytes(b);
+        return java.util.HexFormat.of().formatHex(b);
+    }
+
     // ================================================================= amigos
 
-    private static final String PEER = "id,username,mc_name,presence(app,status,last_seen)";
+    private static final String PEER = "id,username,mc_name,mc_verified,presence(app,status,last_seen)";
+    /** Banco sem o 002_minecraft_link.sql ainda (sem a coluna mc_verified). */
+    private static final String PEER_OLD = "id,username,mc_name,presence(app,status,last_seen)";
+
+    private static boolean missingLinkColumn(CloudException e) {
+        return e.code == 400 && e.getMessage() != null && e.getMessage().contains("mc_verified");
+    }
 
     /** Amigos e pedidos (recebidos e enviados). */
     public List<Friend> friends(Session s) throws IOException {
         refreshIfNeeded(s);
-        String q = "/rest/v1/friend_requests?select=id,from_id,to_id,status,"
-                + "sender:profiles!friend_requests_from_id_fkey(" + PEER + "),"
-                + "receiver:profiles!friend_requests_to_id_fkey(" + PEER + ")&order=created_at.desc";
+        JsonArray rows;
+        try {
+            rows = call("GET", friendsQuery(PEER), null, s.accessToken).getAsJsonArray();
+        } catch (CloudException e) {
+            if (!missingLinkColumn(e)) throw e; // banco ainda sem o 002: tenta sem as colunas só desta vez
+            rows = call("GET", friendsQuery(PEER_OLD), null, s.accessToken).getAsJsonArray();
+        }
         List<Friend> out = new ArrayList<>();
-        for (JsonElement el : call("GET", q, null, s.accessToken).getAsJsonArray()) {
+        for (JsonElement el : rows) {
             JsonObject o = el.getAsJsonObject();
             boolean incoming = s.userId.equals(Json.str(o, "to_id"));
             JsonObject other = Json.obj(o, incoming ? "sender" : "receiver");
@@ -222,6 +312,12 @@ public final class ApsoCloud {
             out.add(new Friend(Json.num(o, "id", 0), peer(other), incoming, "accepted".equals(Json.str(o, "status"))));
         }
         return out;
+    }
+
+    private static String friendsQuery(String peer) {
+        return "/rest/v1/friend_requests?select=id,from_id,to_id,status,"
+                + "sender:profiles!friend_requests_from_id_fkey(" + peer + "),"
+                + "receiver:profiles!friend_requests_to_id_fkey(" + peer + ")&order=created_at.desc";
     }
 
     private static Peer peer(JsonObject p) {
@@ -235,7 +331,8 @@ public final class ApsoCloud {
                         ls == null ? null : java.time.OffsetDateTime.parse(ls).toInstant()));
             }
         }
-        return new Peer(Json.str(p, "id"), Json.str(p, "username"), Json.str(p, "mc_name"), pres);
+        boolean verified = p.has("mc_verified") && !p.get("mc_verified").isJsonNull() && p.get("mc_verified").getAsBoolean();
+        return new Peer(Json.str(p, "id"), Json.str(p, "username"), Json.str(p, "mc_name"), verified, pres);
     }
 
     /**
@@ -325,6 +422,11 @@ public final class ApsoCloud {
         String msg = body;
         try {
             JsonObject o = JsonParser.parseString(body).getAsJsonObject();
+            // erros da função link-minecraft
+            String fn = Json.str(o, "error");
+            if ("save".equals(fn)) return I18n.t("apso.err.save", String.valueOf(Json.str(o, "detail")));
+            if ("not_verified".equals(fn) || "wrong_server_id".equals(fn)) return I18n.t("apso.err.mojang");
+            if ("session".equals(fn)) return I18n.t("apso.err.session");
             for (String k : new String[]{"msg", "error_description", "message", "error"}) {
                 if (Json.str(o, k) != null) {
                     msg = Json.str(o, k);

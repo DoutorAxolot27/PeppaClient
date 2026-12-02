@@ -146,6 +146,26 @@ Funções:
   **Authentication → URL Configuration → Redirect URLs** do Supabase. Quando o site estiver no ar, trocar o
   **Site URL** para o endereço do site.
 
+### Nick do Minecraft verificado (✓) — já existe (2026-12-01)
+
+Arquivos no Peppa Client: `supabase/002_minecraft_link.sql` e a Edge Function `supabase/functions/link-minecraft`
+(já publicadas pelo usuário).
+
+- `profiles` ganhou `mc_uuid`, `mc_verified` (boolean) e `renamed_from` (apelido antigo de quem perdeu o nome).
+- **Quem vincula é o launcher** (ou, no futuro, o mod APSO Connect dentro do jogo): ele faz o "join" na Mojang com o
+  token da conta original (o token nunca sai do PC) e chama `POST /functions/v1/link-minecraft`
+  `{ mc_name, server_id }`; a função confere com `hasJoined` da Mojang e troca o `username` para o nick, com ✓.
+  Quem tinha o apelido sem ser dono do nick vira `Nome_123` e recebe `renamed_from`.
+- **O site não vincula** (no navegador não dá para pegar o token do Minecraft sem um login Microsoft feito no servidor;
+  pode ser feito no futuro com uma Edge Function e o app do Azure). No site:
+  - mostrar **✓** ao lado de quem tem `mc_verified = true` (na conta e na lista de amigos);
+  - se `mc_verified`, deixar o campo "Minecraft name" **só leitura** (o banco já ignora mudanças de `mc_name` de
+    quem tem ✓) com o texto "Verificado pelo Peppa Client";
+  - se não, mostrar "Vincule o seu nick pelo Peppa Client (conta original) para ganhar o ✓";
+  - se `renamed_from` estiver preenchido, avisar: "Seu apelido era X, mas o dono do nick do Minecraft vinculou a
+    conta dele. Agora o seu apelido é Y."
+  - o e-mail só aparece para a própria pessoa (nunca para amigos ou na busca).
+
 ## 6. Ordem sugerida
 
 1. Criar o repositório `apso-site` e a estrutura (`index.html`, `peppa.html`, `privacidade.html`, `assets/`, `css/`, `js/`).

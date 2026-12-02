@@ -18,6 +18,7 @@ Só se você criar uma conta APSO (aba Amigos). Ela é a mesma para os apps da A
 | --- | --- |
 | E-mail e senha (a senha fica criptografada pelo Supabase) | Só o sistema de login. Ninguém vê o seu e-mail. |
 | Apelido e o nick do Minecraft que você usa no launcher | Quem tem conta APSO (para poder te achar e adicionar) |
+| Se você vincular a conta original do Minecraft: o nick e o UUID dela, com ✓ (a confirmação é feita pela Mojang; a sua senha e o token da conta Microsoft não passam pela APSO) | Quem tem conta APSO |
 | Pedidos de amizade e lista de amigos | Só você e a outra pessoa |
 | Status online ("Jogando 1.8.9", "No launcher") e quando foi visto por último | Só os seus amigos |
 
@@ -47,6 +48,7 @@ Only if you create an APSO account (Friends tab). It is shared by APSO Studio ap
 | --- | --- |
 | Email and password (the password is hashed by Supabase) | Only the login system. Nobody sees your email. |
 | Username and the Minecraft name you use in the launcher | People with an APSO account (so they can find and add you) |
+| If you link your original Minecraft account: its name and UUID, with ✓ (Mojang does the check; your password and Microsoft token never go through APSO) | People with an APSO account |
 | Friend requests and friends list | Only you and the other person |
 | Online status ("Playing 1.8.9", "In the launcher") and last seen time | Only your friends |
 

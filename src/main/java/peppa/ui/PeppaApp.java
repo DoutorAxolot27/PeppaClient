@@ -119,14 +119,25 @@ public final class PeppaApp extends Application {
     public void start(Stage stage) throws IOException {
         this.stage = stage;
         if (!peppa.core.InstanceLock.acquire(dirs)) {
-            // Já tem um Peppa Client aberto nesta pasta: abrir outro faria um apagar o que o outro salvou.
-            Alert a = new Alert(Alert.AlertType.INFORMATION, "O Peppa Client já está aberto.\n"
-                    + "Peppa Client is already running.");
-            a.setHeaderText("Peppa Client");
-            a.showAndWait();
+            // Já tem um Peppa Client aberto nesta pasta (abrir outro faria um apagar o que o outro salvou):
+            // traz o que está aberto para a frente e fecha este, sem aviso. Só avisa se o outro não responder.
+            if (!peppa.core.InstanceLock.focusRunning(dirs)) {
+                Alert a = new Alert(Alert.AlertType.INFORMATION, "O Peppa Client já está aberto.\n"
+                        + "Peppa Client is already running.");
+                a.setHeaderText("Peppa Client");
+                a.showAndWait();
+            }
             Platform.exit();
+            System.exit(0);
             return;
         }
+        // Abriram de novo: esta janela vem para a frente (e sai do minimizado).
+        peppa.core.InstanceLock.listenForFocus(dirs, () -> ui(() -> {
+            stage.setIconified(false);
+            stage.show();
+            stage.toFront();
+            stage.requestFocus();
+        }));
         cfg = Config.load(dirs);
         installer = new GameInstaller(dirs);
         launcher = new GameLauncher(dirs, installer);

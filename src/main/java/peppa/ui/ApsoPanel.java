@@ -11,6 +11,7 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.GridPane;
@@ -41,6 +42,10 @@ final class ApsoPanel {
     private final TextField friendField = new TextField();
     private final Timeline autoRefresh = new Timeline(new KeyFrame(Duration.seconds(30), e -> load()));
     private boolean loading;
+    /** Meu perfil (apelido, nick vinculado ✓). */
+    private ApsoCloud.Me me;
+    private final Label meLabel = new Label();
+    private final VBox linkBox = new VBox(6);
 
     ApsoPanel(PeppaApp app) {
         this.app = app;
@@ -89,7 +94,8 @@ final class ApsoPanel {
         }
         Circle dot = new Circle(5);
         dot.getStyleClass().add("dot-on");
-        Label me = new Label(session().username == null ? session().email : session().username);
+        Label me = meLabel;
+        meLabel.setText(displayName());
         me.getStyleClass().add("item-title");
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
@@ -102,7 +108,69 @@ final class ApsoPanel {
         send.setMinWidth(Region.USE_PREF_SIZE);
         send.setOnAction(e -> addFriend());
         HBox.setHgrow(friendField, Priority.ALWAYS);
-        root.getChildren().addAll(head, new HBox(8, friendField, send), status, list);
+        updateLink();
+        root.getChildren().addAll(head, linkBox, new HBox(8, friendField, send), status, list);
+    }
+
+    // ---------------------------------------------------------------- nick do Minecraft (✓)
+
+    private String displayName() {
+        ApsoCloud.Session s = session();
+        if (s == null) return "";
+        String name = s.username == null ? s.email : s.username;
+        return name + (me != null && me.mcVerified() ? "  ✓" : "");
+    }
+
+    /**
+     * Linha embaixo do nome: avisa se perdi o apelido para o dono do nick, e oferece vincular a conta original
+     * do Minecraft (aí o apelido vira o nick do jogo, com ✓).
+     */
+    private void updateLink() {
+        linkBox.getChildren().clear();
+        if (session() == null || me == null) return;
+        if (me.renamedFrom() != null) {
+            Label warn = new Label(t("apso.renamed", me.renamedFrom(), me.username()));
+            warn.setWrapText(true);
+            warn.getStyleClass().add("small");
+            warn.setStyle("-fx-text-fill: #ffb35a;");
+            linkBox.getChildren().add(warn);
+        }
+        if (me.mcVerified()) return;
+        peppa.core.Account acc = app.currentAccount();
+        if (acc != null && acc.isMicrosoft()) {
+            Button link = new Button(t("apso.link", acc.username));
+            link.getStyleClass().add("msa");
+            link.setOnAction(e -> linkMinecraft(acc));
+            Label why = new Label(t("apso.link.why", acc.username));
+            why.setWrapText(true);
+            why.getStyleClass().addAll("muted", "small");
+            linkBox.getChildren().addAll(link, why);
+        } else {
+            Label hint = new Label(t("apso.link.needOriginal"));
+            hint.setWrapText(true);
+            hint.getStyleClass().addAll("muted", "small");
+            linkBox.getChildren().add(hint);
+        }
+    }
+
+    private void linkMinecraft(peppa.core.Account acc) {
+        status.setText(t("apso.linking", acc.username));
+        app.background("peppa-apso-link", () -> {
+            try {
+                app.cfg.refreshIfMicrosoft(acc, app.dirs(), app.progress()); // token do jogo em dia
+                String name = app.cloud.linkMinecraft(session(), acc);
+                PeppaApp.ui(() -> {
+                    app.save();
+                    status.setText(t("apso.linked", name));
+                    load();
+                });
+            } catch (Exception e) {
+                PeppaApp.ui(() -> {
+                    app.progressDone();
+                    sessionError(e);
+                });
+            }
+        });
     }
 
     // ---------------------------------------------------------------- lista
@@ -112,10 +180,14 @@ final class ApsoPanel {
         loading = true;
         app.background("peppa-apso-friends", () -> {
             try {
+                ApsoCloud.Me mine = app.cloud.me(session());
                 List<ApsoCloud.Friend> friends = app.cloud.friends(session());
                 PeppaApp.ui(() -> {
                     loading = false;
                     app.save(); // os tokens podem ter sido renovados
+                    me = mine;
+                    meLabel.setText(displayName());
+                    updateLink();
                     show(friends);
                 });
             } catch (Exception e) {
@@ -185,7 +257,8 @@ final class ApsoPanel {
                 if (!img.isError() && img.getWidth() == 64) PeppaApp.ui(() -> headView.setImage(SkinRenderer.head(img, 4)));
             });
         }
-        Label name = new Label(p.username());
+        Label name = new Label(p.username() + (p.mcVerified() ? "  ✓" : ""));
+        if (p.mcVerified()) Tooltip.install(name, new Tooltip(t("apso.verified.tip")));
         name.getStyleClass().add("item-title");
         Label sub = new Label(subtitle(f));
         sub.getStyleClass().addAll("muted", "small");
@@ -288,6 +361,7 @@ final class ApsoPanel {
     }
 
     private void logout() {
+        if (!app.confirm(t("apso.logout"), t("apso.logout.confirm"))) return;
         ApsoCloud.Session s = session();
         app.cfg.apso = null;
         app.save();
@@ -301,6 +375,9 @@ final class ApsoPanel {
 
     private void signUpDialog() {
         TextField user = new TextField();
+        // conta original no launcher: já sugere o nick do Minecraft (dá para vincular e ganhar o ✓ depois)
+        peppa.core.Account cur = app.currentAccount();
+        if (cur != null && cur.isMicrosoft()) user.setText(cur.username);
         user.setPromptText(t("apso.usernamePrompt"));
         TextField email = new TextField();
         email.setPromptText("email@exemplo.com");
