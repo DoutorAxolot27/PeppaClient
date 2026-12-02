@@ -202,6 +202,9 @@ final class SettingsPage implements Page {
         openData.setOnAction(e -> app.openPath(app.dirs().root));
         Button gh = new Button(t("settings.github") + " ↗");
         gh.setOnAction(e -> app.browse(AppInfo.REPO_URL));
+        Button siteBtn = new Button(t("settings.site") + " ↗");
+        siteBtn.getStyleClass().add("btn-fill");
+        siteBtn.setOnAction(e -> app.browse(AppInfo.SITE_URL));
         Label ver = new Label(AppInfo.NAME + " " + AppInfo.VERSION + " · " + t("footer.madeBy", AppInfo.AUTHOR) + " · " + AppInfo.STUDIO);
         Label dataLabel = label(t("settings.dataFolder"));
         dataLabel.setMinWidth(Region.USE_PREF_SIZE);
@@ -210,7 +213,7 @@ final class SettingsPage implements Page {
         HBox.setHgrow(data, Priority.ALWAYS);
         HBox dataRow = new HBox(10, dataLabel, data, openData);
         dataRow.setAlignment(Pos.CENTER_LEFT);
-        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, gh);
+        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, new HBox(8, siteBtn, gh));
 
         // --- log
         app.logArea.setPrefRowCount(12);

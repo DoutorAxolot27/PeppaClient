@@ -295,6 +295,8 @@ public final class PeppaApp extends Application {
                 + "  ·  " + AppInfo.STUDIO);
         Hyperlink gh = new Hyperlink("GitHub");
         gh.setOnAction(e -> browse(AppInfo.REPO_URL));
+        Hyperlink site = new Hyperlink(t("footer.site"));
+        site.setOnAction(e -> browse(AppInfo.SITE_URL));
         Label legal = new Label(t("footer.legal"));
         status.getStyleClass().add("status-text");
         status.setMinWidth(0);
@@ -304,7 +306,7 @@ public final class PeppaApp extends Application {
         HBox center = new HBox(10, progress, status);
         center.setAlignment(Pos.CENTER);
         HBox.setHgrow(center, Priority.ALWAYS);
-        HBox f = new HBox(14, credits, gh, center, legal);
+        HBox f = new HBox(14, credits, site, gh, center, legal);
         f.setAlignment(Pos.CENTER_LEFT);
         f.getStyleClass().add("footer");
         return f;
@@ -315,7 +317,14 @@ public final class PeppaApp extends Application {
         if (p == null) return;
         Page before = pages.get(current);
         if (before != null && before != p) before.hidden();
+        String previous = current;
         current = name;
+        // O tema segue a cor do botão: Amigos e Skins são da Peppa; Modpacks e Configurações, do George;
+        // NewZ (roxo, das duas) ganha o porco meio a meio.
+        String pageMode = PAGE_MODE.get(name);
+        if ("newz".equals(name)) applyMixedLook();
+        else if (pageMode != null && !pageMode.equals(cfg.mode)) setMode(pageMode, true);
+        else if ("newz".equals(previous)) setMode(cfg.mode, false); // saiu do NewZ: volta o visual do modo
         ToggleButton b = navButtons.get(name);
         if (b == null) nav.selectToggle(null);
         else if (!b.isSelected()) b.setSelected(true);
@@ -457,9 +466,55 @@ public final class PeppaApp extends Application {
 
     void selectProfile(Profile p) {
         if (p == null) return;
-        cfg.lastProfileByMode.put(cfg.mode, p.id);
+        // O tema acompanha o que foi escolhido: modpacks e versões com mods são do George (azul);
+        // vanilla e o Peppa PvP são da Peppa (vermelho).
+        String target = modeFor(p);
+        cfg.lastProfileByMode.put(target, p.id);
+        if (!target.equals(cfg.mode)) {
+            setMode(target, true);
+            return; // setMode já salva e redesenha
+        }
         save();
         refreshAll();
+    }
+
+    /** "george" para modpacks e perfis com loader (menos o Peppa PvP, que é do PvP); "peppa" para o resto. */
+    static String modeFor(Profile p) {
+        boolean george = p.source != null || (p.hasLoader() && !p.peppaMod);
+        return george ? "george" : "peppa";
+    }
+
+    /** Tema de cada página (pela cor do botão no topo). */
+    private static final Map<String, String> PAGE_MODE = Map.of("amigos", "peppa", "skins", "peppa",
+            "modpack", "george", "config", "george");
+
+    private Image mixedPig;
+
+    /** Porco meio a meio: metade esquerda da Peppa (vermelho) e metade direita do George (azul). */
+    Image mixedPig() {
+        if (mixedPig != null) return mixedPig;
+        Image a = icon("peppa");
+        Image b = icon("george");
+        int w = (int) Math.min(a.getWidth(), b.getWidth());
+        int h = (int) Math.min(a.getHeight(), b.getHeight());
+        javafx.scene.image.WritableImage out = new javafx.scene.image.WritableImage(w, h);
+        var pa = a.getPixelReader();
+        var pb = b.getPixelReader();
+        var pw = out.getPixelWriter();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) pw.setArgb(x, y, x < w / 2 ? pa.getArgb(x, y) : pb.getArgb(x, y));
+        }
+        mixedPig = out;
+        return out;
+    }
+
+    /** NewZ (roxo, das duas): porco meio a meio e brilho roxo, sem trocar o modo nem a versão escolhida. */
+    private void applyMixedLook() {
+        logo.setImage(mixedPig());
+        modeName.setText(t("mode.both.desc"));
+        glow.setStyle("-fx-background-color: radial-gradient(center 50% 42%, radius 60%, "
+                + "rgba(127,71,255,0.24) 0%, rgba(127,71,255,0.07) 45%, transparent 100%);");
+        particles.setMixed();
     }
 
     Account currentAccount() {

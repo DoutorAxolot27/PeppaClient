@@ -35,6 +35,11 @@ final class Particles extends Pane {
         getChildren().clear();
     }
 
+    /** NewZ: vermelho da Peppa, azul do George e roxo juntos. */
+    void setMixed() {
+        palette = new Color[]{Color.web("#ff1654"), Color.web("#3a46ff"), Color.web("#7f47ff"), Color.web("#4a9dff")};
+    }
+
     /** Peppa puxa para vermelho, George para azul; o roxo aparece nos dois. */
     void setMode(boolean george) {
         palette = george
