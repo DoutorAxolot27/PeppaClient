@@ -387,7 +387,7 @@ public final class PeppaApp extends Application {
         Platform.exit();
         Thread killer = new Thread(() -> {
             try {
-                Thread.sleep(3000); // tempo para salvar e avisar "offline" na conta APSO
+                Thread.sleep(3000); // tempo para salvar e avisar "offline" no Perfil APSO
             } catch (InterruptedException ignored) {
             }
             System.exit(0);
