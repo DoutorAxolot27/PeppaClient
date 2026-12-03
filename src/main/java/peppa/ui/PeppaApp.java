@@ -9,6 +9,8 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Dialog;
@@ -197,57 +199,175 @@ public final class PeppaApp extends Application {
     }
 
     /**
-     * Boas-vindas da primeira vez: entrar (ou criar) a Conta APSO, ou continuar como convidado.
-     * Convidado usa tudo o que não precisa de conta e pode entrar depois pela aba Amigos.
+     * Boas-vindas da primeira vez, em duas telas no mesmo cartão:
+     * 1) e-mail e senha da Conta APSO ali mesmo (com "esqueci minha senha" e "criar conta"), ou convidado;
+     * 2) o nick do Minecraft (conta offline), a conta original da Microsoft, ou "agora não, só quero ver".
      */
     private Node welcomeScreen() {
-        ImageView pig = new ImageView(mixedPig());
-        pig.setFitWidth(88);
-        pig.setFitHeight(88);
-        pig.setPreserveRatio(true);
-        Label title = new Label(t("welcome.title"));
-        title.getStyleClass().add("welcome-title");
-        Label text = new Label(t("welcome.text"));
-        text.setWrapText(true);
-        text.setMaxWidth(460);
-        text.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
-        text.getStyleClass().add("muted");
-
-        Button login = new Button(t("welcome.login"));
-        login.getStyleClass().add("btn-fill");
-        Button create = new Button(t("welcome.create"));
-        HBox apsoRow = new HBox(10, login, create);
-        apsoRow.setAlignment(Pos.CENTER);
-        Label or = new Label(t("welcome.or"));
-        or.getStyleClass().addAll("muted", "small");
-        Button guest = new Button(t("welcome.guest"));
-        guest.getStyleClass().add("welcome-guest");
-        Label guestHint = new Label(t("welcome.guest.hint"));
-        guestHint.setWrapText(true);
-        guestHint.setMaxWidth(420);
-        guestHint.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
-        guestHint.getStyleClass().addAll("muted", "small");
-
-        VBox card = new VBox(14, pig, title, text, apsoRow, or, guest, guestHint);
+        VBox card = new VBox(12);
         card.setAlignment(Pos.CENTER);
         card.getStyleClass().addAll("card", "welcome-card");
-        card.setMaxSize(560, Region.USE_PREF_SIZE);
+        card.setMaxSize(520, Region.USE_PREF_SIZE);
         StackPane overlay = new StackPane(card);
         overlay.getStyleClass().add("welcome-overlay");
+        showWelcomeLogin(card, overlay);
+        return overlay;
+    }
+
+    private ImageView welcomePig() {
+        ImageView pig = new ImageView(mixedPig());
+        pig.setFitWidth(80);
+        pig.setFitHeight(80);
+        pig.setPreserveRatio(true);
+        return pig;
+    }
+
+    private static Label centered(String text, String... styles) {
+        Label l = new Label(text);
+        l.setWrapText(true);
+        l.setMaxWidth(440);
+        l.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        l.setAlignment(Pos.CENTER);
+        l.getStyleClass().addAll(styles);
+        return l;
+    }
+
+    /** Tela 1: entrar na Conta APSO aqui mesmo, ou seguir como convidado. */
+    private void showWelcomeLogin(VBox card, Node overlay) {
+        Label title = centered(t("welcome.title"), "welcome-title");
+        Label text = centered(t("welcome.text"), "muted");
+
+        TextField email = new TextField();
+        email.setPromptText("E-mail");
+        email.getStyleClass().add("welcome-field");
+        PasswordField pass = new PasswordField();
+        pass.setPromptText(t("apso.password"));
+        pass.getStyleClass().add("welcome-field");
+        Button login = new Button(t("apso.login"));
+        login.getStyleClass().add("btn-fill");
+        login.setDefaultButton(true);
+        login.setMaxWidth(Double.MAX_VALUE);
+        VBox form = new VBox(8, email, pass, login);
+        form.setMaxWidth(340);
+        Label error = centered("", "small");
+        error.setStyle("-fx-text-fill: #ff6a90;");
+        error.setManaged(false);
+
+        Hyperlink forgot = new Hyperlink(t("apso.forgot"));
+        Hyperlink create = new Hyperlink(t("welcome.create"));
+        Label dot = new Label("·");
+        dot.getStyleClass().add("muted");
+        HBox links = new HBox(4, forgot, dot, create);
+        links.setAlignment(Pos.CENTER);
+
+        Label orText = new Label(t("welcome.or"));
+        orText.getStyleClass().addAll("muted", "small");
+        Region lineL = new Region(), lineR = new Region();
+        lineL.getStyleClass().add("welcome-divider");
+        lineR.getStyleClass().add("welcome-divider");
+        HBox.setHgrow(lineL, Priority.ALWAYS);
+        HBox.setHgrow(lineR, Priority.ALWAYS);
+        HBox or = new HBox(10, lineL, orText, lineR);
+        or.setAlignment(Pos.CENTER);
+        or.setMaxWidth(340);
+        Button guest = new Button(t("welcome.guest"));
+        guest.getStyleClass().add("welcome-guest");
+
+        card.getChildren().setAll(welcomePig(), title, text, form, error, links, or, guest);
 
         login.setOnAction(e -> {
+            String em = email.getText().trim();
+            String pw = pass.getText();
+            if (em.isEmpty() || pw.isEmpty()) {
+                error.setText(t("welcome.fillBoth"));
+                error.setManaged(true);
+                return;
+            }
+            login.setDisable(true);
+            error.setManaged(true);
+            error.setStyle("-fx-text-fill: #c9b8e0;");
+            error.setText(t("apso.loggingIn"));
+            background("peppa-welcome-login", () -> {
+                try {
+                    ApsoCloud.Session s = cloud.signIn(em, pw);
+                    ui(() -> {
+                        apsoPanel().loggedIn(s);
+                        // entrou: se ainda não tem conta do Minecraft no launcher, pede o nick; senão já fecha
+                        if (cfg.accounts.isEmpty()) showWelcomeNick(card, overlay, s.username);
+                        else closeWelcome(overlay);
+                    });
+                } catch (Exception ex) {
+                    ui(() -> {
+                        login.setDisable(false);
+                        error.setStyle("-fx-text-fill: #ff6a90;");
+                        error.setText(ex.getMessage());
+                    });
+                }
+            });
+        });
+        forgot.setOnAction(e -> {
+            String typed = email.getText().trim();
             closeWelcome(overlay);
-            openApso(false);
+            show("amigos");
+            Platform.runLater(() -> apsoPanel().forgotDialog(typed));
         });
         create.setOnAction(e -> {
             closeWelcome(overlay);
-            openApso(true);
+            show("amigos");
+            Platform.runLater(() -> apsoPanel().signUpDialog());
         });
-        guest.setOnAction(e -> {
+        guest.setOnAction(e -> showWelcomeNick(card, overlay, null));
+        Platform.runLater(email::requestFocus);
+    }
+
+    /** Tela 2: nick do Minecraft (conta offline), conta original, ou só olhar. */
+    private void showWelcomeNick(VBox card, Node overlay, String suggestion) {
+        Label title = centered(t("welcome.nick.title"), "welcome-title");
+        Label text = centered(t("welcome.nick.text"), "muted");
+        TextField nick = new TextField(suggestion == null ? "" : suggestion);
+        nick.setPromptText(t("welcome.nick.prompt"));
+        nick.getStyleClass().add("welcome-field");
+        Button save = new Button(t("welcome.nick.save"));
+        save.getStyleClass().add("btn-fill");
+        save.setDefaultButton(true);
+        save.setMaxWidth(Double.MAX_VALUE);
+        VBox form = new VBox(8, nick, save);
+        form.setMaxWidth(340);
+        Label error = centered("", "small");
+        error.setStyle("-fx-text-fill: #ff6a90;");
+        error.setManaged(false);
+        Hyperlink original = new Hyperlink(t("welcome.nick.original"));
+        Button later = new Button(t("welcome.nick.later"));
+        later.getStyleClass().add("welcome-guest");
+
+        card.getChildren().setAll(welcomePig(), title, text, form, error, original, later);
+
+        save.setOnAction(e -> {
+            String n = nick.getText().trim();
+            if (!Account.validName(n)) {
+                error.setText(t("account.invalidName.text"));
+                error.setManaged(true);
+                return;
+            }
+            Account a = cfg.addOffline(n);
+            cfg.selectedAccount = a.uuid;
+            closeWelcome(overlay);
+            refreshAll();
+            status(t("welcome.nick.done", n));
+        });
+        original.setOnAction(e -> {
+            closeWelcome(overlay);
+            microsoftLogin();
+        });
+        later.setOnAction(e -> {
             closeWelcome(overlay);
             status(t("welcome.guest.done"));
         });
-        return overlay;
+        Platform.runLater(nick::requestFocus);
+    }
+
+    private ApsoPanel apsoPanel() {
+        return ((FriendsPage) pages.get("amigos")).apso();
     }
 
     private void closeWelcome(Node overlay) {
@@ -257,16 +377,6 @@ public final class PeppaApp extends Application {
         ft.setToValue(0);
         ft.setOnFinished(e -> appRoot.getChildren().remove(overlay));
         ft.play();
-    }
-
-    /** Vai para a aba Amigos e abre "Entrar" (ou "Criar conta") da Conta APSO. */
-    private void openApso(boolean create) {
-        show("amigos");
-        Platform.runLater(() -> {
-            ApsoPanel panel = ((FriendsPage) pages.get("amigos")).apso();
-            if (create) panel.signUpDialog();
-            else panel.signInDialog();
-        });
     }
 
     private static volatile boolean shuttingDown;

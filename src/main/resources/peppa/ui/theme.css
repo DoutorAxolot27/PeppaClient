@@ -232,7 +232,9 @@
 /* boas-vindas da primeira vez (Conta APSO ou convidado) */
 .welcome-overlay { -fx-background-color: rgba(18, 8, 22, 0.88); }
 .welcome-card { -fx-padding: 34 40 30 40; -fx-background-radius: 20; -fx-border-radius: 20; }
+.welcome-divider { -fx-min-height: 1; -fx-pref-height: 1; -fx-max-height: 1; -fx-background-color: -line-strong; }
 .welcome-title { -fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: -text; }
 .button.welcome-guest { -fx-background-color: transparent; -fx-border-color: -line-strong; -fx-border-radius: 12;
     -fx-background-radius: 12; -fx-text-fill: -text; -fx-padding: 8 22 8 22; }
 .button.welcome-guest:hover { -fx-border-color: -purple; }
+.text-field.welcome-field, .password-field.welcome-field { -fx-pref-height: 40; -fx-font-size: 14px; }

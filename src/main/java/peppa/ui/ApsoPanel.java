@@ -464,7 +464,7 @@ final class ApsoPanel {
     }
 
     /** "Esqueci minha senha": manda o link; quando a pessoa clica nele, o launcher pede a senha nova e entra. */
-    private void forgotDialog(String typed) {
+    void forgotDialog(String typed) {
         TextField email = new TextField(typed);
         email.setPromptText("email@exemplo.com");
         Label hint = new Label(t("apso.forgot.hint"));
@@ -547,7 +547,7 @@ final class ApsoPanel {
         });
     }
 
-    private void loggedIn(ApsoCloud.Session s) {
+    void loggedIn(ApsoCloud.Session s) {
         app.cfg.apso = s;
         app.save();
         render();
