@@ -373,7 +373,7 @@ final class ApsoPanel {
 
     // ---------------------------------------------------------------- janelas
 
-    private void signUpDialog() {
+    void signUpDialog() {
         TextField user = new TextField();
         // conta original no launcher: já sugere o nick do Minecraft (dá para vincular e ganhar o ✓ depois)
         peppa.core.Account cur = app.currentAccount();
@@ -427,7 +427,7 @@ final class ApsoPanel {
         });
     }
 
-    private void signInDialog() {
+    void signInDialog() {
         TextField email = new TextField();
         email.setPromptText("email@exemplo.com");
         PasswordField pass = new PasswordField();

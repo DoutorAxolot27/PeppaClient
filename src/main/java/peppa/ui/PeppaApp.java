@@ -87,6 +87,7 @@ public final class PeppaApp extends Application {
     List<JavaFinder.JavaInstall> javas;
     Stage stage;
     Scene scene;
+    private StackPane appRoot;
 
     private final Map<String, Image> icons = new HashMap<>();
     private final Map<String, Page> pages = new LinkedHashMap<>();
@@ -170,7 +171,9 @@ public final class PeppaApp extends Application {
         BorderPane root = new BorderPane(stageArea, top, null, bottom, null);
         root.getStyleClass().add("app");
 
-        scene = new Scene(root, 1280, 780);
+        // camada por cima de tudo, para a tela de boas-vindas da primeira vez
+        appRoot = new StackPane(root);
+        scene = new Scene(appRoot, 1280, 780);
         scene.getStylesheets().add(css());
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) show("home");
@@ -188,8 +191,82 @@ public final class PeppaApp extends Application {
         // programa rodando escondido, segurando a trava ("o Peppa Client já está aberto"). O jogo, se estiver
         // aberto, continua: ele é outro processo.
         stage.setOnCloseRequest(e -> shutdown());
+        if (cfg.needsWelcome()) appRoot.getChildren().add(welcomeScreen());
         stage.show();
         checkUpdate();
+    }
+
+    /**
+     * Boas-vindas da primeira vez: entrar (ou criar) a Conta APSO, ou continuar como convidado.
+     * Convidado usa tudo o que não precisa de conta e pode entrar depois pela aba Amigos.
+     */
+    private Node welcomeScreen() {
+        ImageView pig = new ImageView(mixedPig());
+        pig.setFitWidth(88);
+        pig.setFitHeight(88);
+        pig.setPreserveRatio(true);
+        Label title = new Label(t("welcome.title"));
+        title.getStyleClass().add("welcome-title");
+        Label text = new Label(t("welcome.text"));
+        text.setWrapText(true);
+        text.setMaxWidth(460);
+        text.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        text.getStyleClass().add("muted");
+
+        Button login = new Button(t("welcome.login"));
+        login.getStyleClass().add("btn-fill");
+        Button create = new Button(t("welcome.create"));
+        HBox apsoRow = new HBox(10, login, create);
+        apsoRow.setAlignment(Pos.CENTER);
+        Label or = new Label(t("welcome.or"));
+        or.getStyleClass().addAll("muted", "small");
+        Button guest = new Button(t("welcome.guest"));
+        guest.getStyleClass().add("welcome-guest");
+        Label guestHint = new Label(t("welcome.guest.hint"));
+        guestHint.setWrapText(true);
+        guestHint.setMaxWidth(420);
+        guestHint.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        guestHint.getStyleClass().addAll("muted", "small");
+
+        VBox card = new VBox(14, pig, title, text, apsoRow, or, guest, guestHint);
+        card.setAlignment(Pos.CENTER);
+        card.getStyleClass().addAll("card", "welcome-card");
+        card.setMaxSize(560, Region.USE_PREF_SIZE);
+        StackPane overlay = new StackPane(card);
+        overlay.getStyleClass().add("welcome-overlay");
+
+        login.setOnAction(e -> {
+            closeWelcome(overlay);
+            openApso(false);
+        });
+        create.setOnAction(e -> {
+            closeWelcome(overlay);
+            openApso(true);
+        });
+        guest.setOnAction(e -> {
+            closeWelcome(overlay);
+            status(t("welcome.guest.done"));
+        });
+        return overlay;
+    }
+
+    private void closeWelcome(Node overlay) {
+        cfg.welcomeDone = true;
+        save();
+        FadeTransition ft = new FadeTransition(Duration.millis(180), overlay);
+        ft.setToValue(0);
+        ft.setOnFinished(e -> appRoot.getChildren().remove(overlay));
+        ft.play();
+    }
+
+    /** Vai para a aba Amigos e abre "Entrar" (ou "Criar conta") da Conta APSO. */
+    private void openApso(boolean create) {
+        show("amigos");
+        Platform.runLater(() -> {
+            ApsoPanel panel = ((FriendsPage) pages.get("amigos")).apso();
+            if (create) panel.signUpDialog();
+            else panel.signInDialog();
+        });
     }
 
     private static volatile boolean shuttingDown;

@@ -113,13 +113,25 @@ public final class Config {
         return id;
     }
 
+    /**
+     * Tela de boas-vindas (Conta APSO ou convidado) já foi vista. false = launcher acabou de ser instalado;
+     * null = config de uma versão antiga (quem já usava não vê a tela).
+     */
+    public Boolean welcomeDone;
+
+    public boolean needsWelcome() {
+        return Boolean.FALSE.equals(welcomeDone);
+    }
+
     public static Config load(Dirs dirs) throws IOException {
         Config c;
         if (Files.exists(dirs.config())) {
             c = Json.GSON.fromJson(Files.readString(dirs.config()), Config.class);
             if (c == null) c = new Config();
+            if (c.welcomeDone == null) c.welcomeDone = true; // já usava o launcher antes desta tela existir
         } else {
             c = new Config();
+            c.welcomeDone = false; // primeira vez: mostra as boas-vindas
         }
         if (c.accounts == null) c.accounts = new ArrayList<>();
         if (c.profiles == null) c.profiles = new ArrayList<>();

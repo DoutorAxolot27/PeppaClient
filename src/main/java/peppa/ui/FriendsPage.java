@@ -39,6 +39,10 @@ final class FriendsPage implements Page {
     /** Conta APSO: amigos de verdade (pedido de amizade) e status online. */
     private final ApsoPanel apso;
 
+    ApsoPanel apso() {
+        return apso;
+    }
+
     /** Item do seletor de versão de um servidor: perfil escolhido ou "padrão" (profile == null). */
     private record Choice(Profile profile, String label) {
         @Override

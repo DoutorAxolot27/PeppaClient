@@ -228,3 +228,11 @@
 .row-card.picked { -fx-border-color: -purple; -fx-border-width: 2; -fx-border-radius: 12; -fx-background-color: rgba(127,71,255,0.18); }
 .selection-bar { -fx-background-color: rgba(127,71,255,0.16); -fx-background-radius: 12; -fx-padding: 8 10 8 12;
     -fx-border-color: rgba(127,71,255,0.5); -fx-border-radius: 12; }
+
+/* boas-vindas da primeira vez (Conta APSO ou convidado) */
+.welcome-overlay { -fx-background-color: rgba(18, 8, 22, 0.88); }
+.welcome-card { -fx-padding: 34 40 30 40; -fx-background-radius: 20; -fx-border-radius: 20; }
+.welcome-title { -fx-font-size: 26px; -fx-font-weight: bold; -fx-text-fill: -text; }
+.button.welcome-guest { -fx-background-color: transparent; -fx-border-color: -line-strong; -fx-border-radius: 12;
+    -fx-background-radius: 12; -fx-text-fill: -text; -fx-padding: 8 22 8 22; }
+.button.welcome-guest:hover { -fx-border-color: -purple; }
