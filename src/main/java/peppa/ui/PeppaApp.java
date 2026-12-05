@@ -118,6 +118,11 @@ public final class PeppaApp extends Application {
         return dirs;
     }
 
+    /** Barra de título do Windows na cor do launcher (o -bg do tema), em vez da faixa branca. */
+    private void paintTitleBar() {
+        WinTitleBar.apply(stage, 0x27162a, 0xf2eaf4);
+    }
+
     @Override
     public void start(Stage stage) throws IOException {
         this.stage = stage;
@@ -138,6 +143,7 @@ public final class PeppaApp extends Application {
         peppa.core.InstanceLock.listenForFocus(dirs, () -> ui(() -> {
             stage.setIconified(false);
             stage.show();
+            paintTitleBar();
             stage.toFront();
             stage.requestFocus();
         }));
@@ -195,6 +201,7 @@ public final class PeppaApp extends Application {
         stage.setOnCloseRequest(e -> shutdown());
         if (cfg.needsWelcome()) appRoot.getChildren().add(welcomeScreen());
         stage.show();
+        paintTitleBar();
         checkUpdate();
     }
 

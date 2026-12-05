@@ -45,6 +45,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Same servers, textures and OptiFine settings in every version** (modpacks keep their own).
 - **Theme follows what you open:** Friends and Skins are Peppa (red), Modpacks, Settings, modpacks and modded versions are George (blue), and NewZ shows a half-and-half pig. Website link in the footer and in Settings ([apso.emgngroup.com](https://apso.emgngroup.com)).
 - **Welcome screen on first launch:** type your APSO profile e-mail and password right there (with "forgot my password" and "create profile"), or continue as a guest and pick your nick, or just close it to look around (everything that does not need a profile still works).
+- **Title bar in the launcher color** (dark purple) on Windows 11 instead of the white strip; on Windows 10 it turns dark.
 - **APSO profile** (Friends tab): one profile for Peppa Client, APSO Connect and Concord. Friends by username, friend requests, online status per app, "forgot my password", and email links that log you in automatically. Runs on Supabase; see [PRIVACY.md](PRIVACY.md). Link your original Minecraft account to get your Minecraft name with a ✓ (Mojang confirms it; your token never leaves your PC).
 - **Logos:** base versions use Peppa's red pig, modpacks and other profiles use George's blue pig. Click a modpack's logo to open the icon window (like Prism's): your images in a grid, search, add, remove and open the icons folder.
 
@@ -63,13 +64,21 @@ To build the folder with the `.bat` launcher:
 .\build\install\PeppaClient\bin\PeppaClient.bat
 ```
 
-### Windows executable
+### Installing (Windows)
+
+In the [Releases](https://github.com/DoutorAxolot27/PeppaClient/releases), download **`PeppaClient_<version>_x64-setup.exe`** and open it. It installs for your user only (no administrator), in `%LOCALAPPDATA%\PeppaClient`, adds Peppa Client to the Start menu (desktop shortcut is optional) and to **Settings → Apps**, where you can uninstall it.
+
+- **Updating:** run the new version's setup over the old one.
+- **Your data** (accounts, skins, modpacks, worlds) lives in `%APPDATA%\.peppaclient`, outside the app folder. Updating, reinstalling or uninstalling never deletes it.
+- Prefer no installer? The Releases also have **`PeppaClient-<version>-windows.zip`**: unzip it and open `PeppaClient\PeppaClient.exe`.
+
+### Building the installer and the zip
 
 ```powershell
-.\gradlew.bat zipWindows
+.\gradlew.bat installerWindows zipWindows
 ```
 
-Produces `dist\windows\PeppaClient\PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher) and `dist\windows\PeppaClient-<version>-windows.zip` for sharing. If a version needs a Java you don't have (8, 17, 21…), the launcher downloads it.
+Produces `dist\windows\PeppaClient_<version>_x64-setup.exe` (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php), free: `winget install JRSoftware.InnoSetup`) and `dist\windows\PeppaClient-<version>-windows.zip`. Both carry `PeppaClient.exe` with Java 17 bundled (no Java install needed to open the launcher). If a game version needs a Java you don't have (8, 17, 21…), the launcher downloads it. The version number comes only from `build.gradle`; the installer script is `installer\setup.iss`.
 
 > **"Windows protected your PC" warning:** Peppa Client is not code-signed yet. A code-signing certificate is a paid license that Windows uses to recognize the publisher, and we don't have one yet. That's why SmartScreen shows the blue warning the first time. To open it, click **More info → Run anyway**. The source code is all here on GitHub, and the `.exe` in the Releases is built from it.
 
@@ -201,6 +210,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Mesmos servidores, texturas e configurações do OptiFine em todas as versões** (modpacks ficam com os deles).
 - **O tema acompanha o que você abre:** Amigos e Skins são da Peppa (vermelho); Modpacks, Configurações, modpacks e versões com mods são do George (azul); e o NewZ mostra o porco meio a meio. Link do site no rodapé e nas Configurações ([apso.emgngroup.com](https://apso.emgngroup.com)).
 - **Boas-vindas na primeira vez:** e-mail e senha do Perfil APSO ali mesmo (com "esqueci minha senha" e "criar perfil"), ou continuar como convidado e escolher o nick, ou só fechar para dar uma olhada (tudo o que não precisa de perfil continua funcionando).
+- **Barra de título na cor do launcher** (roxo-escuro) no Windows 11, em vez da faixa branca; no Windows 10 ela fica escura.
 - **Perfil APSO** (aba Amigos): um perfil só para o Peppa Client, o APSO Connect e o Concord. Amigos pelo apelido, pedidos de amizade, status online por app, "esqueci minha senha" e links do e-mail que já entram sozinhos. Usa o Supabase; veja [PRIVACY.md](PRIVACY.md). Vincule a conta original do Minecraft para ter o seu nick com ✓ (a Mojang confirma; o token nunca sai do seu PC).
 - **Logos:** versões base com o porco vermelho da Peppa, modpacks e outros perfis com o porco azul do George. Clique na logo de um modpack para abrir a janela de ícones (como a do Prism): suas imagens em grade, pesquisa, adicionar, remover e abrir a pasta de ícones.
 
@@ -219,13 +229,21 @@ Para gerar a pasta com o executável `.bat`:
 .\build\install\PeppaClient\bin\PeppaClient.bat
 ```
 
-### Executável Windows
+### Instalar (Windows)
+
+Nas [Releases](https://github.com/DoutorAxolot27/PeppaClient/releases), baixe o **`PeppaClient_<versão>_x64-setup.exe`** e abra. Ele instala só para o seu usuário (sem pedir administrador), em `%LOCALAPPDATA%\PeppaClient`, coloca o Peppa Client no Menu Iniciar (atalho na área de trabalho é opcional) e em **Configurações → Aplicativos**, onde dá para desinstalar.
+
+- **Atualizar:** rode o setup da versão nova por cima da antiga.
+- **Seus dados** (contas, skins, modpacks, mundos) ficam em `%APPDATA%\.peppaclient`, fora da pasta do app. Atualizar, reinstalar ou desinstalar nunca apaga nada.
+- Prefere sem instalador? As Releases também têm o **`PeppaClient-<versão>-windows.zip`**: descompacte e abra `PeppaClient\PeppaClient.exe`.
+
+### Gerar o instalador e o zip
 
 ```powershell
-.\gradlew.bat zipWindows
+.\gradlew.bat installerWindows zipWindows
 ```
 
-Gera `dist\windows\PeppaClient\PeppaClient.exe`, com o Java 17 embutido (não precisa de Java instalado para abrir o launcher), e `dist\windows\PeppaClient-<versão>-windows.zip` para compartilhar. Se uma versão precisar de um Java que você não tem (8, 17, 21…), o launcher baixa sozinho.
+Gera `dist\windows\PeppaClient_<versão>_x64-setup.exe` (precisa do [Inno Setup 6](https://jrsoftware.org/isinfo.php), grátis: `winget install JRSoftware.InnoSetup`) e `dist\windows\PeppaClient-<versão>-windows.zip`. Os dois levam o `PeppaClient.exe` com o Java 17 embutido (não precisa de Java instalado para abrir o launcher). Se uma versão do jogo precisar de um Java que você não tem (8, 17, 21…), o launcher baixa sozinho. O número da versão vem só do `build.gradle`; o script do instalador é o `installer\setup.iss`.
 
 > **Aviso "O Windows protegeu o computador":** o Peppa Client ainda não tem assinatura digital. O certificado de assinatura de código é uma licença paga que o Windows usa para reconhecer quem publicou o programa, e ainda não temos um. Por isso o SmartScreen mostra o aviso azul na primeira vez. Para abrir, clique em **Mais informações → Executar assim mesmo**. O código está todo aqui no GitHub, e o `.exe` das Releases é gerado a partir dele.
 
