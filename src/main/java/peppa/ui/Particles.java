@@ -20,6 +20,18 @@ final class Particles extends Pane {
     Particles() {
         setMouseTransparent(true);
         setPickOnBounds(false);
+    }
+
+    private volatile boolean stopped = true;
+    /** Cada start() começa uma "geração" nova: as animações da anterior não relançam pixels. */
+    private int generation;
+
+    /** Liga os pixels (se já estiverem ligados, não faz nada). */
+    void start() {
+        if (!stopped) return;
+        stopped = false;
+        generation++;
+        getChildren().clear();
         for (int i = 0; i < COUNT; i++) {
             Rectangle r = new Rectangle();
             getChildren().add(r);
@@ -27,11 +39,10 @@ final class Particles extends Pane {
         }
     }
 
-    private volatile boolean stopped;
-
-    /** Para as animações (ao fechar a janela). */
+    /** Para as animações e tira os pixels (fundo animado desligado, ou janela fechando). */
     void stop() {
         stopped = true;
+        generation++;
         getChildren().clear();
     }
 
@@ -72,8 +83,9 @@ final class Particles extends Pane {
                         new KeyValue(r.translateXProperty(), drift),
                         new KeyValue(r.opacityProperty(), 0),
                         new KeyValue(r.rotateProperty(), rnd.nextBoolean() ? 90 : -90)));
+        int gen = generation;
         t.setOnFinished(e -> {
-            if (!stopped) launch(r, false);
+            if (!stopped && gen == generation) launch(r, false);
         });
         t.play();
     }

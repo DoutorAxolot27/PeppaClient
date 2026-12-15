@@ -118,6 +118,12 @@ public final class Config {
      * null = config de uma versão antiga (quem já usava não vê a tela).
      */
     public Boolean welcomeDone;
+    /** Fundo animado (pixels e brilho). Desligado por padrão: fica mais limpo e gasta menos. */
+    public Boolean effects;
+
+    public boolean effects() {
+        return Boolean.TRUE.equals(effects);
+    }
 
     public boolean needsWelcome() {
         return Boolean.FALSE.equals(welcomeDone);

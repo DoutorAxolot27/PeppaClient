@@ -213,7 +213,10 @@ final class SettingsPage implements Page {
         HBox.setHgrow(data, Priority.ALWAYS);
         HBox dataRow = new HBox(10, dataLabel, data, openData);
         dataRow.setAlignment(Pos.CENTER_LEFT);
-        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, new HBox(8, siteBtn, gh));
+        javafx.scene.control.CheckBox effects = new javafx.scene.control.CheckBox(t("settings.effects"));
+        effects.setSelected(app.cfg.effects());
+        effects.setOnAction(e -> app.setEffects(effects.isSelected()));
+        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, effects, new HBox(8, siteBtn, gh));
 
         // --- log
         app.logArea.setPrefRowCount(12);

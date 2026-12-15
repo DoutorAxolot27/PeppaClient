@@ -32,6 +32,8 @@ import java.util.zip.ZipFile;
  *   <li><b>CurseForge</b> (manifest.json): usa a API oficial com a sua chave. Sem chave, ou para mods
  *       cujo autor bloqueou downloads por terceiros, gera a lista para baixar manualmente.</li>
  *   <li><b>Prism / MultiMC</b> (instance.cfg + mmc-pack.json): copia a pasta .minecraft.</li>
+ *   <li><b>Technic</b>: zip com bin/modpack.jar, ou pelo link do site (inclusive packs Solder).</li>
+ *   <li><b>ATLauncher</b>: pelo nome ou link do site; baixa Configs.json/Configs.zip e os mods do pack.</li>
  *   <li><b>Zip simples</b> (mods/, config/...): copia para a pasta do jogo usando a versão de um perfil base.</li>
  * </ul>
  */
@@ -40,7 +42,9 @@ public final class ModpackImporter {
         MODRINTH("modrinth", "Modrinth"),
         CURSEFORGE("curseforge", "CurseForge"),
         PRISM("prism", "Prism / MultiMC"),
-        ZIP("zip", "Zip simples");
+        TECHNIC("technic", "Technic"),
+        ATLAUNCHER("atlauncher", "ATLauncher"),
+        ZIP("zip", "Zip");
 
         public final String id;
         public final String label;
@@ -82,6 +86,7 @@ public final class ModpackImporter {
                 if (m.has("minecraft") && m.has("files")) return Source.CURSEFORGE;
             }
             if (prismRoot(zip) != null) return Source.PRISM;
+            if (hasPrefix(zip, "bin/modpack.jar") || hasPrefix(zip, "bin/version.json")) return Source.TECHNIC;
             return Source.ZIP;
         }
     }
@@ -97,8 +102,426 @@ public final class ModpackImporter {
                 case MODRINTH -> modrinth(zip, cfg, pr);
                 case CURSEFORGE -> curseforge(zip, cfg, pr);
                 case PRISM -> prism(zip, cfg, zipPath, pr);
+                case TECHNIC -> technicZip(zip, cfg, zipPath, pr);
                 case ZIP -> plainZip(zip, cfg, zipPath, base, pr);
+                case ATLAUNCHER -> throw new IOException("Packs do ATLauncher entram pelo nome ou link, não por zip");
             };
+        }
+    }
+
+    // ---------------------------------------------------------------- Technic / ATLauncher (pelo link)
+
+    private static final String TECHNIC_API = "https://api.technicpack.net/";
+    /** Número de build do launcher do Technic que a API pede; qualquer valor recente funciona. */
+    private static final int TECHNIC_BUILD = 999;
+    private static final String ATL_CDN = "https://download.nodecdn.net/containers/atl/";
+
+    /**
+     * Importa pelo link (ou nome) de um modpack do Technic ou do ATLauncher.
+     * Exemplos: https://www.technicpack.net/modpack/tekxit-3-official-1122.1253751 ·
+     * https://atlauncher.com/pack/SevTechAges · "SevTech: Ages" · "tekkit".
+     */
+    public Result importOnline(String input, Config cfg, Progress pr) throws IOException {
+        String s = input == null ? "" : input.trim();
+        if (s.isEmpty()) throw new IOException("Cole o link ou o nome do modpack");
+        // Se der erro no meio, apaga só a pasta que esta importação criou (nunca uma que já existia).
+        java.util.Set<Path> before = new java.util.HashSet<>();
+        if (Files.isDirectory(dirs.instances())) {
+            try (var l = Files.list(dirs.instances())) {
+                l.forEach(before::add);
+            }
+        }
+        try {
+            return importOnlineInner(s, cfg, pr);
+        } catch (IOException | RuntimeException e) {
+            if (Files.isDirectory(dirs.instances())) {
+                try (var l = Files.list(dirs.instances())) {
+                    for (Path x : l.toList()) if (!before.contains(x)) deleteTree(x);
+                } catch (IOException ignored) {
+                }
+            }
+            throw e;
+        }
+    }
+
+    private Result importOnlineInner(String s, Config cfg, Progress pr) throws IOException {
+        String lower = s.toLowerCase();
+        if (lower.contains("technicpack.net")) return technicOnline(technicSlug(s), cfg, pr);
+        if (lower.contains("atlauncher.com")) return atlauncher(atlName(s), cfg, pr);
+        // Só o nome: procura primeiro no ATLauncher (nomes como "SevTech: Ages"), depois no Technic (slugs como "tekkit").
+        JsonObject atl = atlFind(s);
+        if (atl != null) return atlauncher(Json.str(atl, "name"), cfg, pr);
+        return technicOnline(s.toLowerCase().replace(' ', '-'), cfg, pr);
+    }
+
+    /** "…/modpack/tekxit-3-official-1122.1253751/…" → "tekxit-3-official-1122". */
+    static String technicSlug(String url) {
+        String s = url;
+        int i = s.indexOf("/modpack/");
+        if (i >= 0) s = s.substring(i + "/modpack/".length());
+        int q = s.indexOf('?');
+        if (q >= 0) s = s.substring(0, q);
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        return s.replaceFirst("\\.\\d+$", "");
+    }
+
+    /** "https://atlauncher.com/pack/SevTechAges" → "SevTechAges". */
+    static String atlName(String url) {
+        String s = url;
+        int i = s.indexOf("/pack/");
+        if (i >= 0) s = s.substring(i + "/pack/".length());
+        int q = s.indexOf('?');
+        if (q >= 0) s = s.substring(0, q);
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        return java.net.URLDecoder.decode(s, StandardCharsets.UTF_8);
+    }
+
+    /** Nome "seguro" do ATLauncher: só letras e números ("SevTech: Ages" → "SevTechAges"). */
+    static String atlSafeName(String name) {
+        return name.replaceAll("[^A-Za-z0-9]", "");
+    }
+
+    private Result technicOnline(String slug, Config cfg, Progress pr) throws IOException {
+        pr.update(I18n.t("progress.packInfo"), -1);
+        JsonObject api = getJson(TECHNIC_API + "modpack/" + slug + "?build=" + TECHNIC_BUILD);
+        if (api.has("error") || !api.has("name")) throw new IOException("Modpack não encontrado no Technic: " + slug);
+        pr.log("Technic: " + Json.str(api, "displayName") + " (" + Json.str(api, "minecraft") + ")");
+        Profile p = newProfile(cfg, Json.str(api, "displayName"), Source.TECHNIC);
+        p.mcVersion = Json.str(api, "minecraft");
+        p.packVersion = Json.str(api, "version");
+        Path gameDir = p.gameDir(dirs);
+        Path tmp = gameDir.resolve(".peppa-download");
+        Files.createDirectories(tmp);
+        int downloaded;
+        String solder = Json.str(api, "solder");
+        if (solder != null && !solder.isBlank()) {
+            // Solder: o pack é uma lista de zips (um por mod), cada um com mods/, config/ e às vezes bin/.
+            if (!solder.endsWith("/")) solder += "/";
+            JsonObject info = getJson(solder + "modpack/" + slug);
+            String build = Json.str(info, "recommended");
+            if (build == null) build = Json.str(info, "latest");
+            if (build == null) throw new IOException("O Technic não informou nenhuma build de " + slug);
+            JsonObject b = getJson(solder + "modpack/" + slug + "/" + build);
+            p.packVersion = build;
+            if (Json.str(b, "minecraft") != null) p.mcVersion = Json.str(b, "minecraft");
+            List<Downloader.Task> tasks = new ArrayList<>();
+            List<String> md5s = new ArrayList<>();
+            int n = 0;
+            for (JsonElement el : Json.arr(b, "mods")) {
+                JsonObject m = el.getAsJsonObject();
+                String url = Json.str(m, "url");
+                if (url == null) continue;
+                tasks.add(new Downloader.Task(urlSafe(url), tmp.resolve((n++) + "-" + fileName(url)), null, Json.num(m, "filesize", 0)));
+                md5s.add(Json.str(m, "md5"));
+            }
+            downloader.downloadAll(tasks, pr, I18n.t("progress.packFiles"));
+            for (int i = 0; i < tasks.size(); i++) {
+                checkMd5(tasks.get(i).target(), md5s.get(i), pr);
+                try (ZipFile z = new ZipFile(tasks.get(i).target().toFile())) {
+                    extractFolder(z, "", gameDir);
+                }
+            }
+            downloaded = tasks.size();
+        } else {
+            String url = Json.str(api, "url");
+            if (url == null || url.isBlank()) throw new IOException("Esse modpack do Technic não tem link de download");
+            Path zipFile = tmp.resolve("pack.zip");
+            downloader.downloadAll(List.of(new Downloader.Task(urlSafe(url), zipFile, null, 0)), pr, I18n.t("progress.packFiles"));
+            try (ZipFile z = new ZipFile(zipFile.toFile())) {
+                extractFolder(z, "", gameDir);
+            }
+            downloaded = 1;
+        }
+        technicLoader(p, gameDir);
+        deleteTree(tmp);
+        return finish(cfg, p, downloaded, List.of());
+    }
+
+    private Result technicZip(ZipFile zip, Config cfg, Path zipPath, Progress pr) throws IOException {
+        Profile p = newProfile(cfg, stripExt(zipPath.getFileName().toString()), Source.TECHNIC);
+        Path gameDir = p.gameDir(dirs);
+        extractFolder(zip, "", gameDir);
+        technicLoader(p, gameDir);
+        return finish(cfg, p, 0, List.of());
+    }
+
+    /**
+     * O Technic guarda o loader em bin/: um version.json solto (packs novos) ou dentro do bin/modpack.jar
+     * (o jar do Forge). Lê a versão do Minecraft e do loader dali e depois apaga a pasta bin/ (o launcher
+     * instala o Forge/Fabric do jeito dele).
+     */
+    private static void technicLoader(Profile p, Path gameDir) throws IOException {
+        Path bin = gameDir.resolve("bin");
+        JsonObject version = null;
+        Path loose = bin.resolve("version.json");
+        Path jar = bin.resolve("modpack.jar");
+        if (Files.isRegularFile(loose)) {
+            version = Json.parse(Files.readString(loose));
+        } else if (Files.isRegularFile(jar)) {
+            try (ZipFile z = new ZipFile(jar.toFile())) {
+                ZipEntry e = z.getEntry("version.json");
+                if (e != null) version = readJson(z, e);
+            }
+            if (version == null) {
+                throw new IOException("Esse modpack é muito antigo (mod dentro do jar do Minecraft) e ainda não dá para importar");
+            }
+        }
+        if (version != null) readLoaderVersion(version, p);
+        deleteTree(bin);
+    }
+
+    /** Descobre Minecraft + loader a partir de um version.json de Forge, NeoForge, Fabric ou Quilt. */
+    static void readLoaderVersion(JsonObject v, Profile p) {
+        String mc = Json.str(v, "inheritsFrom");
+        JsonArray libs = Json.arr(v, "libraries");
+        if (libs != null) {
+            for (JsonElement el : libs) {
+                String name = Json.str(el.getAsJsonObject(), "name");
+                if (name == null) continue;
+                String[] g = name.split(":");
+                if (g.length < 3) continue;
+                String art = g[0] + ":" + g[1];
+                switch (art) {
+                    case "net.minecraftforge:forge", "net.minecraftforge:minecraftforge" -> {
+                        p.loader = "forge";
+                        p.loaderVersion = g[2];
+                    }
+                    case "net.neoforged:neoforge" -> { p.loader = "neoforge"; p.loaderVersion = g[2]; }
+                    case "net.fabricmc:fabric-loader" -> { p.loader = "fabric"; p.loaderVersion = g[2]; }
+                    case "org.quiltmc:quilt-loader" -> { p.loader = "quilt"; p.loaderVersion = g[2]; }
+                    default -> { }
+                }
+            }
+        }
+        // Forge/NeoForge 1.13+: a versão vem nos argumentos (--fml.forgeVersion 47.2.0).
+        JsonObject args = Json.obj(v, "arguments");
+        JsonArray game = args == null ? null : Json.arr(args, "game");
+        if (game != null) {
+            for (int i = 0; i + 1 < game.size(); i++) {
+                if (!game.get(i).isJsonPrimitive() || !game.get(i + 1).isJsonPrimitive()) continue;
+                String k = game.get(i).getAsString(), val = game.get(i + 1).getAsString();
+                if ("--fml.forgeVersion".equals(k)) { p.loader = "forge"; p.loaderVersion = val; }
+                if ("--fml.neoForgeVersion".equals(k)) { p.loader = "neoforge"; p.loaderVersion = val; }
+                if ("--fml.mcVersion".equals(k) && mc == null) mc = val;
+            }
+        }
+        if (mc != null) p.mcVersion = mc;
+        // "1.12.2-14.23.5.2860" / "1.7.10-10.13.4.1614-1.7.10" → só a versão do Forge.
+        if ("forge".equals(p.loader) && p.loaderVersion != null && p.mcVersion != null) {
+            String fv = p.loaderVersion;
+            if (fv.startsWith(p.mcVersion + "-")) fv = fv.substring(p.mcVersion.length() + 1);
+            if (fv.endsWith("-" + p.mcVersion)) fv = fv.substring(0, fv.length() - p.mcVersion.length() - 1);
+            p.loaderVersion = fv;
+        }
+    }
+
+    /** Procura um pack público do ATLauncher pelo nome ("SevTech: Ages") ou nome seguro ("SevTechAges"). */
+    private JsonObject atlFind(String name) throws IOException {
+        String want = atlSafeName(name).toLowerCase();
+        if (want.isEmpty()) return null;
+        JsonArray packs = com.google.gson.JsonParser.parseString(getText(ATL_CDN + "launcher/json/packsnew.json")).getAsJsonArray();
+        for (JsonElement el : packs) {
+            JsonObject pk = el.getAsJsonObject();
+            if (!"public".equals(Json.str(pk, "type"))) continue;
+            if (atlSafeName(Json.str(pk, "name")).toLowerCase().equals(want)) return pk;
+        }
+        return null;
+    }
+
+    private Result atlauncher(String name, Config cfg, Progress pr) throws IOException {
+        pr.update(I18n.t("progress.packInfo"), -1);
+        JsonObject pk = atlFind(name);
+        if (pk == null) throw new IOException("Modpack não encontrado no ATLauncher: " + name);
+        JsonArray versions = Json.arr(pk, "versions");
+        if (versions == null || versions.isEmpty()) throw new IOException("Esse pack do ATLauncher não tem versões públicas");
+        String safe = atlSafeName(Json.str(pk, "name"));
+        String ver = Json.str(versions.get(0).getAsJsonObject(), "version");
+        String base = ATL_CDN + "packs/" + safe + "/versions/" + ver + "/";
+        JsonObject c = getJson(base + "Configs.json");
+        pr.log("ATLauncher: " + Json.str(pk, "name") + " " + ver + " (" + Json.str(c, "minecraft") + ")");
+
+        Profile p = newProfile(cfg, Json.str(pk, "name"), Source.ATLAUNCHER);
+        p.packVersion = ver;
+        p.mcVersion = Json.str(c, "minecraft");
+        JsonObject loader = Json.obj(c, "loader");
+        if (loader != null) {
+            String type = Json.str(loader, "type");
+            JsonObject meta = Json.obj(loader, "metadata");
+            if (type != null && meta != null) {
+                p.loader = type.toLowerCase();
+                p.loaderVersion = Json.str(meta, "version");
+                if (p.loaderVersion == null) p.loaderVersion = Json.str(meta, "loader");
+            }
+        }
+        long mem = Json.num(c, "memory", 0);
+        if (mem > p.maxMemoryMb) p.maxMemoryMb = (int) Math.min(mem, 12288);
+        Path gameDir = p.gameDir(dirs);
+        Path tmp = gameDir.resolve(".peppa-download");
+        Files.createDirectories(tmp);
+
+        // Configs.zip: as configs do pack (o ATLauncher sempre manda).
+        Path configs = tmp.resolve("Configs.zip");
+        JsonObject cz = Json.obj(c, "configs");
+        downloader.downloadAll(List.of(new Downloader.Task(base + "Configs.zip", configs,
+                cz == null ? null : Json.str(cz, "sha1"), cz == null ? 0 : Json.num(cz, "filesize", 0))), pr,
+                I18n.t("progress.packInfo"));
+
+        List<Downloader.Task> tasks = new ArrayList<>();
+        List<String> md5s = new ArrayList<>();
+        List<String> extractTo = new ArrayList<>();
+        List<ManualFile> manual = new ArrayList<>();
+        int skipped = 0;
+        for (JsonElement el : Json.arr(c, "mods")) {
+            JsonObject m = el.getAsJsonObject();
+            if (m.has("client") && !m.get("client").getAsBoolean()) continue;
+            boolean optional = m.has("optional") && m.get("optional").getAsBoolean();
+            boolean selected = m.has("selected") && m.get("selected").getAsBoolean();
+            if (optional && !selected) continue;
+            String type = Json.str(m, "type");
+            String file = Json.str(m, "file");
+            String url = Json.str(m, "url");
+            String dl = Json.str(m, "download");
+            if (file == null || url == null) continue;
+            if ("forge".equals(type)) {
+                // Packs antigos não têm "loader": o Forge vem como um arquivo forge-1.12.2-14.23.3.2655-universal.jar.
+                if (p.loader == null || "vanilla".equals(p.loader)) {
+                    String v = atlForgeFromFile(file, p.mcVersion);
+                    if (v != null) {
+                        p.loader = "forge";
+                        p.loaderVersion = v;
+                    }
+                }
+                continue;
+            }
+            String folder = atlFolder(type, Json.str(m, "extractTo"));
+            if (folder == null) {
+                skipped++;
+                pr.log("[aviso] ATLauncher: " + Json.str(m, "name") + " (" + type + ") não é suportado e ficou de fora");
+                continue;
+            }
+            if ("browser".equals(dl)) {
+                manual.add(new ManualFile(file, url, "extract".equals(type) ? folder + " (descompactar)" : folder));
+                continue;
+            }
+            String full = urlSafe("server".equals(dl) ? ATL_CDN + url : url);
+            boolean extract = "extract".equals(type);
+            Path target = extract ? tmp.resolve(tasks.size() + "-" + file)
+                    : safeResolve(gameDir, folder.isEmpty() ? file : folder + "/" + file);
+            tasks.add(new Downloader.Task(full, target, null, Json.num(m, "filesize", 0)));
+            md5s.add(Json.str(m, "md5"));
+            extractTo.add(extract ? folder : null);
+        }
+        downloader.downloadAll(tasks, pr, I18n.t("progress.packFiles"));
+        for (int i = 0; i < tasks.size(); i++) {
+            checkMd5(tasks.get(i).target(), md5s.get(i), pr);
+            if (extractTo.get(i) != null) {
+                Path dest = extractTo.get(i).isEmpty() ? gameDir : safeResolve(gameDir, extractTo.get(i));
+                try (ZipFile z = new ZipFile(tasks.get(i).target().toFile())) {
+                    extractFolder(z, "", dest);
+                }
+            }
+        }
+        try (ZipFile z = new ZipFile(configs.toFile())) {
+            extractFolder(z, "", gameDir);
+        }
+        deleteTree(tmp);
+        if (skipped > 0) pr.log("[aviso] " + skipped + " arquivo(s) antigos do pack ficaram de fora");
+        return finish(cfg, p, tasks.size(), manual);
+    }
+
+    /** Pasta do jogo para cada tipo de arquivo do ATLauncher ("" = raiz); null = tipo não suportado (jar mods antigos). */
+    static String atlFolder(String type, String extractTo) {
+        if (type == null) return "mods";
+        return switch (type) {
+            case "mods", "dependency", "depandency", "forge" -> "forge".equals(type) ? null : "mods";
+            case "coremods" -> "coremods";
+            case "resourcepack" -> "resourcepacks";
+            case "texturepack" -> "texturepacks";
+            case "shaderpack" -> "shaderpacks";
+            case "worlds" -> "saves";
+            case "plugins" -> "plugins";
+            case "ic2lib" -> "mods/ic2";
+            case "flan" -> "Flan";
+            case "denlib" -> "mods/denlib";
+            case "extract" -> extractTo == null || "root".equals(extractTo) ? "" : extractTo;
+            default -> null; // jar, mcpc, millenaire etc.
+        };
+    }
+
+    /** "forge-1.12.2-14.23.3.2655-universal.jar" → "14.23.3.2655" (null se o nome não for de um Forge). */
+    static String atlForgeFromFile(String file, String mc) {
+        if (file == null || !file.toLowerCase().startsWith("forge-")) return null;
+        String v = file.substring("forge-".length()).replaceFirst("(?i)(-universal|-installer|-client)?\\.(jar|zip)$", "");
+        if (mc != null) {
+            if (v.startsWith(mc + "-")) v = v.substring(mc.length() + 1);
+            if (v.endsWith("-" + mc)) v = v.substring(0, v.length() - mc.length() - 1);
+        }
+        return v.matches("\\d+(\\.\\d+)+") ? v : null;
+    }
+
+    private static void checkMd5(Path file, String md5, Progress pr) throws IOException {
+        if (md5 == null || md5.isBlank()) return;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+            try (InputStream in = Files.newInputStream(file)) {
+                byte[] buf = new byte[65536];
+                for (int r; (r = in.read(buf)) > 0; ) md.update(buf, 0, r);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest()) sb.append(String.format("%02x", b));
+            if (!sb.toString().equalsIgnoreCase(md5)) {
+                pr.log("[aviso] " + file.getFileName() + " veio diferente do esperado pelo pack (MD5); seguindo mesmo assim");
+            }
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+    }
+
+    /** Links com espaço e outros caracteres soltos ("1.12.2 CustomBGM 1.1.1.jar") viram um link válido. */
+    static String urlSafe(String url) {
+        StringBuilder sb = new StringBuilder(url.length() + 16);
+        for (char ch : url.toCharArray()) {
+            if (ch == ' ') sb.append("%20");
+            else if ("[]{}|^`\"<>\\".indexOf(ch) >= 0 || ch > 126) {
+                for (byte b : String.valueOf(ch).getBytes(StandardCharsets.UTF_8)) sb.append(String.format("%%%02X", b));
+            } else sb.append(ch);
+        }
+        return sb.toString();
+    }
+
+    private static String fileName(String url) {
+        String n = url.substring(url.lastIndexOf('/') + 1);
+        int q = n.indexOf('?');
+        return q >= 0 ? n.substring(0, q) : n;
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        if (!Files.exists(dir)) return;
+        try (var walk = Files.walk(dir)) {
+            for (Path x : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(x);
+        }
+    }
+
+    private JsonObject getJson(String url) throws IOException {
+        return Json.parse(getText(url));
+    }
+
+    private String getText(String url) throws IOException {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofMinutes(1))
+                .header("Accept", "application/json")
+                .header("User-Agent", Downloader.USER_AGENT)
+                .GET().build();
+        try {
+            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() == 404) throw new IOException("Não encontrado: " + url);
+            if (r.statusCode() != 200) throw new IOException("O servidor respondeu " + r.statusCode() + " em " + url);
+            return r.body();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrompido", e);
         }
     }
 

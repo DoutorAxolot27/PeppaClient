@@ -30,11 +30,9 @@
 .muted { -fx-text-fill: -muted; }
 .small { -fx-font-size: 12px; }
 
-/* faixas azuis do design, agora finas e com degradê */
-.topline { -fx-min-height: 4; -fx-pref-height: 4; -fx-max-height: 4;
-    -fx-background-color: linear-gradient(to right, -sky 0%, -purple 50%, -red 100%); }
-.bottomline { -fx-min-height: 3; -fx-pref-height: 3; -fx-max-height: 3;
-    -fx-background-color: linear-gradient(to right, -red 0%, -purple 50%, -sky 100%); }
+/* faixas do design: finas e sólidas, na cor do modo (o código troca a cor) */
+.topline { -fx-min-height: 3; -fx-pref-height: 3; -fx-max-height: 3; -fx-background-color: -purple; }
+.bottomline { -fx-min-height: 2; -fx-pref-height: 2; -fx-max-height: 2; -fx-background-color: -purple; }
 
 /* ---------- cabeçalho ---------- */
 .header { -fx-padding: 14 28 10 28; }
@@ -49,12 +47,9 @@
 .nav.red:hover { -fx-background-color: rgba(255,22,84,0.16); }
 .nav.purple:hover { -fx-background-color: rgba(127,71,255,0.18); }
 .nav.blue:hover { -fx-background-color: rgba(58,70,255,0.2); }
-.nav.red:selected { -fx-background-color: -red; -fx-border-color: -red; -fx-text-fill: white;
-    -fx-effect: dropshadow(gaussian, rgba(255,22,84,0.55), 16, 0.2, 0, 0); }
-.nav.purple:selected { -fx-background-color: -purple; -fx-border-color: -purple; -fx-text-fill: white;
-    -fx-effect: dropshadow(gaussian, rgba(127,71,255,0.6), 16, 0.2, 0, 0); }
-.nav.blue:selected { -fx-background-color: -blue; -fx-border-color: -blue; -fx-text-fill: white;
-    -fx-effect: dropshadow(gaussian, rgba(58,70,255,0.6), 16, 0.2, 0, 0); }
+.nav.red:selected { -fx-background-color: -red; -fx-border-color: -red; -fx-text-fill: white; }
+.nav.purple:selected { -fx-background-color: -purple; -fx-border-color: -purple; -fx-text-fill: white; }
+.nav.blue:selected { -fx-background-color: -blue; -fx-border-color: -blue; -fx-text-fill: white; }
 
 /* troca de modo: os dois quadrados do design viraram um seletor */
 .mode-switch { -fx-background-color: rgba(0,0,0,0.25); -fx-background-radius: 12; -fx-padding: 4; -fx-spacing: 4; }
@@ -76,12 +71,11 @@
 .nametag:hover { -fx-background-color: rgba(0,0,0,0.6); }
 .nametag-name { -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: white; }
 .nametag-type { -fx-font-size: 11px; -fx-text-fill: -muted; }
-.button.play { -fx-background-color: linear-gradient(to bottom, #9466ff, #6b35f0); -fx-border-color: transparent;
+.button.play { -fx-background-color: #7c4dff; -fx-border-color: transparent;
     -fx-text-fill: white; -fx-font-size: 30px; -fx-font-weight: bold; -fx-background-radius: 16; -fx-border-radius: 16;
-    -fx-min-width: 330; -fx-min-height: 78; -fx-padding: 0 0 3 0;
-    -fx-effect: dropshadow(gaussian, rgba(127,71,255,0.65), 28, 0.25, 0, 4); }
-.button.play:hover { -fx-background-color: linear-gradient(to bottom, #a37cff, #7b45ff); }
-.button.play:pressed { -fx-background-color: linear-gradient(to bottom, #7b45ff, #5c2ad6); }
+    -fx-min-width: 330; -fx-min-height: 78; -fx-padding: 0 0 3 0; }
+.button.play:hover { -fx-background-color: #8c62ff; }
+.button.play:pressed { -fx-background-color: #6a3be6; }
 .button.play:disabled { -fx-opacity: 0.55; }
 .button.version-pill { -fx-background-color: rgba(127,71,255,0.14); -fx-border-color: rgba(127,71,255,0.7);
     -fx-border-width: 2; -fx-background-radius: 22; -fx-border-radius: 22; -fx-padding: 7 18; -fx-font-size: 14px; }
@@ -164,7 +158,7 @@
 .text-area { -fx-text-fill: #d9c9ea; -fx-font-family: "Consolas", monospace; -fx-font-size: 11px;
     -fx-background-color: -bg-deep; -fx-border-color: -line; -fx-border-radius: 10; -fx-background-radius: 10; }
 .text-area .content { -fx-background-color: -bg-deep; -fx-background-radius: 10; }
-.progress-bar > .bar { -fx-background-color: linear-gradient(to right, -purple, -red); -fx-background-radius: 4; -fx-background-insets: 0; }
+.progress-bar > .bar { -fx-background-color: -purple; -fx-background-radius: 4; -fx-background-insets: 0; }
 .progress-bar > .track { -fx-background-color: rgba(255,255,255,0.08); -fx-background-radius: 4; }
 .hyperlink { -fx-text-fill: -sky; -fx-border-color: transparent; }
 
@@ -191,9 +185,8 @@
 .status-text { -fx-font-size: 12px; -fx-text-fill: -text; }
 
 /* botão JOGAR vira ENCERRAR enquanto o jogo está aberto */
-.button.play.stop { -fx-background-color: linear-gradient(to bottom, #ff4a7c, #d8124b);
-    -fx-effect: dropshadow(gaussian, rgba(255,22,84,0.6), 28, 0.25, 0, 4); }
-.button.play.stop:hover { -fx-background-color: linear-gradient(to bottom, #ff6b93, #e8335a); }
+.button.play.stop { -fx-background-color: #e8285e; }
+.button.play.stop:hover { -fx-background-color: #f2416f; }
 .server-version { -fx-pref-width: 170; }
 
 /* conta em uso, no topo */

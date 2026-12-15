@@ -19,7 +19,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - Picks the right **Java per profile** (Java 8 for 1.8.9, Java 17 for 1.20.1, and so on) and writes **one log per launch attempt**.
 - **Resumable downloads** with SHA-1 verification.
 - **Microsoft account login** (device code flow) and offline accounts.
-- **Modpack import**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC and plain zips.
+- **Modpack import**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC, Technic, ATLauncher and plain zips. Technic and ATLauncher packs come straight from a link or the pack name.
 - **Create your own modpack**: search Modrinth inside the launcher, required dependencies are added automatically, add your own `.jar` files, and export as `.mrpack`.
 - **Windows executable** with Java bundled.
 - **New look (0.2.0):** dark purple theme, your character on a glowing pedestal (click to turn around), floating pixels in the mode's color.
@@ -46,6 +46,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Theme follows what you open:** Friends and Skins are Peppa (red), Modpacks, Settings, modpacks and modded versions are George (blue), and NewZ shows a half-and-half pig. Website link in the footer and in Settings ([apso.emgngroup.com](https://apso.emgngroup.com)).
 - **Welcome screen on first launch:** type your APSO profile e-mail and password right there (with "forgot my password" and "create profile"), or continue as a guest and pick your nick, or just close it to look around (everything that does not need a profile still works).
 - **Title bar in the launcher color** (dark purple) on Windows 11 instead of the white strip; on Windows 10 it turns dark.
+- **Cleaner look:** flat Play button, no glow on the tabs, and thin solid lines in the mode color. The animated background (rising pixels and glow) is off by default; turn it on in Settings → Launcher.
 - **APSO profile** (Friends tab): one profile for Peppa Client, APSO Connect and Concord. Friends by username, friend requests, online status per app, "forgot my password", and email links that log you in automatically. Runs on Supabase; see [PRIVACY.md](PRIVACY.md). Link your original Minecraft account to get your Minecraft name with a ✓ (Mojang confirms it; your token never leaves your PC).
 - **Logos:** base versions use Peppa's red pig, modpacks and other profiles use George's blue pig. Click a modpack's logo to open the icon window (like Prism's): your images in a grid, search, add, remove and open the icons folder.
 
@@ -100,7 +101,10 @@ Click **Importar modpack** (Import modpack) or drag the file onto the tab. Each 
 | Modrinth (`.mrpack`) | `modrinth.index.json` | downloads every mod and checks its SHA-1; copies `overrides/` and `client-overrides/` |
 | CurseForge (`.zip`) | `manifest.json` | downloads the mods using your API key (Settings). Without a key, or for mods whose authors block third-party downloads, writes a list to `DOWNLOADS-MANUAIS.txt` |
 | Prism / MultiMC (`.zip`) | `instance.cfg` + `mmc-pack.json` | copies the `.minecraft` folder and reads the version and loader |
+| Technic (`.zip`) | `bin/modpack.jar` or `bin/version.json` | copies the files and reads the Minecraft and Forge version |
 | Plain zip | none of the above | asks which profile defines the version; a zip of only `.jar` files goes into `mods/` |
+
+**Technic / ATLauncher** button: paste a pack link (`technicpack.net/modpack/...` or `atlauncher.com/pack/...`) or just the pack name. Technic packs (direct zip or Solder) and ATLauncher packs are downloaded with their mods, configs and loader. ATLauncher mods that only allow a browser download go to `DOWNLOADS-MANUAIS.txt`.
 
 #### Create your own modpack
 
@@ -184,7 +188,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - Escolhe o **Java certo por perfil** (Java 8 para a 1.8.9, Java 17 para a 1.20.1 e assim por diante) e grava **um log por tentativa** de abrir o jogo.
 - **Downloads com retomada** e conferência de SHA-1.
 - **Login com conta Microsoft** (código no navegador) e contas offline.
-- **Importação de modpacks**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC e zip simples.
+- **Importação de modpacks**: Modrinth (`.mrpack`), CurseForge, Prism/MultiMC, Technic, ATLauncher e zip. Packs do Technic e do ATLauncher vêm direto pelo link ou pelo nome do pack.
 - **Criação de modpack próprio**: busca no Modrinth dentro do launcher, dependências obrigatórias entram sozinhas, dá para adicionar seus `.jar` e exportar como `.mrpack`.
 - **Executável para Windows** com o Java embutido.
 - **Visual novo (0.2.0):** tema roxo-escuro, seu personagem num pedestal brilhante (clique para virar), pixels flutuando na cor do modo.
@@ -211,6 +215,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **O tema acompanha o que você abre:** Amigos e Skins são da Peppa (vermelho); Modpacks, Configurações, modpacks e versões com mods são do George (azul); e o NewZ mostra o porco meio a meio. Link do site no rodapé e nas Configurações ([apso.emgngroup.com](https://apso.emgngroup.com)).
 - **Boas-vindas na primeira vez:** e-mail e senha do Perfil APSO ali mesmo (com "esqueci minha senha" e "criar perfil"), ou continuar como convidado e escolher o nick, ou só fechar para dar uma olhada (tudo o que não precisa de perfil continua funcionando).
 - **Barra de título na cor do launcher** (roxo-escuro) no Windows 11, em vez da faixa branca; no Windows 10 ela fica escura.
+- **Visual mais limpo:** botão Jogar liso, abas sem brilho e linhas finas na cor do modo. O fundo animado (pixels subindo e brilho) vem desligado; liga em Configurações → Launcher.
 - **Perfil APSO** (aba Amigos): um perfil só para o Peppa Client, o APSO Connect e o Concord. Amigos pelo apelido, pedidos de amizade, status online por app, "esqueci minha senha" e links do e-mail que já entram sozinhos. Usa o Supabase; veja [PRIVACY.md](PRIVACY.md). Vincule a conta original do Minecraft para ter o seu nick com ✓ (a Mojang confirma; o token nunca sai do seu PC).
 - **Logos:** versões base com o porco vermelho da Peppa, modpacks e outros perfis com o porco azul do George. Clique na logo de um modpack para abrir a janela de ícones (como a do Prism): suas imagens em grade, pesquisa, adicionar, remover e abrir a pasta de ícones.
 
@@ -265,7 +270,10 @@ Clique em **Importar modpack** ou arraste o arquivo para a aba. Cada modpack vir
 | Modrinth (`.mrpack`) | `modrinth.index.json` | baixa cada mod e confere o SHA-1; copia `overrides/` e `client-overrides/` |
 | CurseForge (`.zip`) | `manifest.json` | com a chave da API (Ajustes), baixa os mods. Sem a chave, ou para mods bloqueados pelo autor, gera a lista em `DOWNLOADS-MANUAIS.txt` |
 | Prism / MultiMC (`.zip`) | `instance.cfg` + `mmc-pack.json` | copia a pasta `.minecraft` e lê versão e loader |
+| Technic (`.zip`) | `bin/modpack.jar` ou `bin/version.json` | copia os arquivos e lê a versão do Minecraft e do Forge |
 | Zip simples | nenhum dos acima | pergunta qual perfil define a versão; zip só com `.jar` vai para `mods/` |
+
+Botão **Technic / ATLauncher**: cole o link do pack (`technicpack.net/modpack/...` ou `atlauncher.com/pack/...`) ou só o nome dele. Packs do Technic (zip direto ou Solder) e do ATLauncher são baixados com mods, configs e loader. Mods do ATLauncher que só deixam baixar pelo navegador vão para `DOWNLOADS-MANUAIS.txt`.
 
 #### Criar meu modpack
 

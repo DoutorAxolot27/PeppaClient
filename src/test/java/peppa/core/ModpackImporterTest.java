@@ -126,4 +126,82 @@ class ModpackImporterTest {
         assertThrows(IOException.class, () -> ModpackImporter.safeResolve(tmp, "../fora.txt"));
         assertThrows(IOException.class, () -> ModpackImporter.safeResolve(tmp, "mods/../../fora.txt"));
     }
+
+    @Test
+    void technicAndAtlauncherLinksAreRead() {
+        assertEquals("tekxit-3-official-1122",
+                ModpackImporter.technicSlug("https://www.technicpack.net/modpack/tekxit-3-official-1122.1253751"));
+        assertEquals("tekkit", ModpackImporter.technicSlug("https://www.technicpack.net/modpack/tekkit.552560/changelog?x=1"));
+        assertEquals("SevTechAges", ModpackImporter.atlName("https://atlauncher.com/pack/SevTechAges"));
+        assertEquals("SevTechAges", ModpackImporter.atlSafeName("SevTech: Ages"));
+        assertEquals("mods", ModpackImporter.atlFolder("mods", null));
+        assertEquals("", ModpackImporter.atlFolder("extract", "root"));
+        assertEquals("coremods", ModpackImporter.atlFolder("extract", "coremods"));
+        assertNull(ModpackImporter.atlFolder("jar", null));
+        assertEquals("14.23.3.2655", ModpackImporter.atlForgeFromFile("forge-1.12.2-14.23.3.2655-universal.jar", "1.12.2"));
+        assertEquals("10.13.4.1614", ModpackImporter.atlForgeFromFile("forge-1.7.10-10.13.4.1614-1.7.10-universal.jar", "1.7.10"));
+        assertNull(ModpackImporter.atlForgeFromFile("forgelin-1.8.jar", "1.12.2"));
+        assertEquals("https://x.net/files/1.12.2%20CustomBGM%201.1.1.jar",
+                ModpackImporter.urlSafe("https://x.net/files/1.12.2 CustomBGM 1.1.1.jar"));
+    }
+
+    @Test
+    void technicVersionJsonGivesMinecraftAndLoader() {
+        Profile forge12 = new Profile();
+        ModpackImporter.readLoaderVersion(Json.parse("""
+                {"id":"1.12.2-forge-14.23.5.2860","inheritsFrom":"1.12.2",
+                 "libraries":[{"name":"net.minecraftforge:forge:1.12.2-14.23.5.2860"}]}"""), forge12);
+        assertEquals("1.12.2", forge12.mcVersion);
+        assertEquals("forge", forge12.loader);
+        assertEquals("14.23.5.2860", forge12.loaderVersion);
+
+        Profile forge7 = new Profile();
+        ModpackImporter.readLoaderVersion(Json.parse("""
+                {"inheritsFrom":"1.7.10","libraries":[{"name":"net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10"}]}"""), forge7);
+        assertEquals("10.13.4.1614", forge7.loaderVersion);
+
+        Profile modern = new Profile();
+        ModpackImporter.readLoaderVersion(Json.parse("""
+                {"inheritsFrom":"1.20.1","arguments":{"game":["--fml.forgeVersion","47.2.0","--fml.mcVersion","1.20.1"]}}"""), modern);
+        assertEquals("forge", modern.loader);
+        assertEquals("47.2.0", modern.loaderVersion);
+
+        Profile fabric = new Profile();
+        ModpackImporter.readLoaderVersion(Json.parse("""
+                {"inheritsFrom":"1.20.1","libraries":[{"name":"net.fabricmc:fabric-loader:0.15.11"}]}"""), fabric);
+        assertEquals("fabric", fabric.loader);
+        assertEquals("0.15.11", fabric.loaderVersion);
+    }
+
+    @Test
+    void technicZipIsDetectedAndUsesForgeFromModpackJar(@TempDir Path tmp) throws Exception {
+        Path inner = tmp.resolve("modpack.jar");
+        zip(inner, Map.of("version.json", """
+                {"id":"1.12.2-forge-14.23.5.2860","inheritsFrom":"1.12.2",
+                 "libraries":[{"name":"net.minecraftforge:forge:1.12.2-14.23.5.2860"}]}"""));
+        Path pack = tmp.resolve("Pack Technic.zip");
+        try (OutputStream os = Files.newOutputStream(pack); ZipOutputStream z = new ZipOutputStream(os)) {
+            z.putNextEntry(new ZipEntry("bin/modpack.jar"));
+            z.write(Files.readAllBytes(inner));
+            z.closeEntry();
+            z.putNextEntry(new ZipEntry("mods/a.jar"));
+            z.write(new byte[]{1});
+            z.closeEntry();
+            z.putNextEntry(new ZipEntry("config/a.cfg"));
+            z.write("x".getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
+        }
+        assertEquals(ModpackImporter.Source.TECHNIC, ModpackImporter.detect(pack));
+        Dirs dirs = new Dirs(tmp.resolve("dados"));
+        Config cfg = Config.load(dirs);
+        var r = new ModpackImporter(dirs, new Downloader()).importPack(pack, cfg, null, Progress.CONSOLE);
+        Profile p = r.profile();
+        assertEquals("1.12.2", p.mcVersion);
+        assertEquals("forge", p.loader);
+        assertEquals("14.23.5.2860", p.loaderVersion);
+        Path game = p.gameDir(dirs);
+        assertTrue(Files.exists(game.resolve("mods/a.jar")));
+        assertTrue(Files.exists(game.resolve("config/a.cfg")));
+        assertFalse(Files.exists(game.resolve("bin")), "a pasta bin/ do Technic não fica no jogo");
+    }
 }

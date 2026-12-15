@@ -33,6 +33,7 @@ final class PacksPage implements Page {
     private final ObservableList<Profile> packs = FXCollections.observableArrayList();
     private final Button importBtn = new Button(t("pack.import"));
     private final Button createBtn = new Button(t("pack.create"));
+    private final Button linkBtn = new Button(t("pack.link"));
 
     PacksPage(PeppaApp app) {
         this.app = app;
@@ -40,6 +41,7 @@ final class PacksPage implements Page {
 
         Label hint = new Label(t("pack.hint"));
         hint.setWrapText(true);
+        hint.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         hint.getStyleClass().add("muted");
 
         HBox formats = new HBox(20);
@@ -54,6 +56,9 @@ final class PacksPage implements Page {
 
         importBtn.getStyleClass().addAll("btn-fill", "blue");
         importBtn.setOnAction(e -> app.chooseModpack());
+        linkBtn.setGraphic(new HBox(4, app.iconView("technic", 16), app.iconView("atlauncher", 16)));
+        linkBtn.getStyleClass().add("blue");
+        linkBtn.setOnAction(e -> app.importModpackLink());
         createBtn.setGraphic(app.iconView("custom", 18));
         createBtn.getStyleClass().add("btn-fill");
         createBtn.setOnAction(e -> app.createPack());
@@ -63,7 +68,7 @@ final class PacksPage implements Page {
         list.setPlaceholder(new Label(t("pack.empty")));
         VBox.setVgrow(list, Priority.ALWAYS);
 
-        VBox card = new VBox(14, hint, formats, new HBox(10, importBtn, createBtn), list);
+        VBox card = new VBox(14, hint, formats, new HBox(10, importBtn, linkBtn, createBtn), list);
         card.getStyleClass().add("card");
         VBox.setVgrow(card, Priority.ALWAYS);
 
@@ -90,6 +95,7 @@ final class PacksPage implements Page {
     public void refresh() {
         packs.setAll(app.cfg.profiles.stream().filter(p -> p.source != null).toList());
         importBtn.setDisable(app.busy());
+        linkBtn.setDisable(app.busy());
     }
 
     private final class PackCell extends ListCell<Profile> {

@@ -111,6 +111,15 @@ final class Cli {
                 for (var m : r.manual()) System.out.println("  manual: " + m.folder() + "/ " + m.name() + " — " + m.link());
                 return 0;
             }
+            case "--import-link" -> {
+                // Technic ou ATLauncher pelo link ou nome: --import-link "https://www.technicpack.net/modpack/…"
+                var importer = new ModpackImporter(dirs, new GameInstaller(dirs).downloader());
+                var r = importer.importOnline(args.get(1), cfg, Progress.CONSOLE);
+                System.out.println("Perfil criado: " + r.profile().id + " — " + r.profile().name + " — "
+                        + r.profile().describe() + " [" + r.source().label + "], " + r.downloaded() + " arquivo(s) baixado(s)");
+                for (var m : r.manual()) System.out.println("  manual: " + m.folder() + "/ " + m.name() + " — " + m.link());
+                return 0;
+            }
             case "--list" -> {
                 System.out.println("Pasta: " + dirs.root);
                 for (Profile p : cfg.profiles) System.out.println("perfil " + p.id + " — " + p.name + " — " + p.describe());

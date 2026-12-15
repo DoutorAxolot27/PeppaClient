@@ -101,6 +101,7 @@ public final class PeppaApp extends Application {
     private final ImageView logo = new ImageView();
     private final Label modeName = new Label();
     private final Region glow = new Region();
+    private Region topLine, bottomLine;
     private final Particles particles = new Particles();
     private final Label status = new Label(t("status.ready"));
     private final ProgressBar progress = new ProgressBar(0);
@@ -166,9 +167,9 @@ public final class PeppaApp extends Application {
         pages.put("modpack", new PacksPage(this));
         pages.put("config", new SettingsPage(this));
 
-        Region topLine = new Region();
+        topLine = new Region();
         topLine.getStyleClass().add("topline");
-        Region bottomLine = new Region();
+        bottomLine = new Region();
         bottomLine.getStyleClass().add("bottomline");
 
         // fundo: brilho na cor do modo + pixels flutuando, com a página por cima
@@ -192,6 +193,7 @@ public final class PeppaApp extends Application {
         stage.setMinHeight(700);
 
         setMode(cfg.mode, false);
+        applyEffects();
         show("home");
         log(AppInfo.NAME + " " + AppInfo.VERSION + " · dados em " + dirs.root);
         javas.forEach(j -> log("Java encontrado: " + j));
@@ -592,6 +594,7 @@ public final class PeppaApp extends Application {
         glow.setStyle("-fx-background-color: radial-gradient(center 50% 42%, radius 60%, "
                 + (peppa ? "rgba(255,22,84,0.20)" : "rgba(58,70,255,0.26)") + " 0%, rgba(127,71,255,0.07) 45%, transparent 100%);");
         particles.setMode(!peppa);
+        lineColor(peppa ? "-red" : "-blue");
         if (persist) save();
         refreshAll();
     }
@@ -709,6 +712,28 @@ public final class PeppaApp extends Application {
         glow.setStyle("-fx-background-color: radial-gradient(center 50% 42%, radius 60%, "
                 + "rgba(127,71,255,0.24) 0%, rgba(127,71,255,0.07) 45%, transparent 100%);");
         particles.setMixed();
+        lineColor("-purple");
+    }
+
+    /** As faixas de cima e de baixo: uma cor sólida, a do modo (vermelho Peppa, azul George, roxo no NewZ). */
+    private void lineColor(String color) {
+        String css = "-fx-background-color: " + color + ";";
+        if (topLine != null) topLine.setStyle(css);
+        if (bottomLine != null) bottomLine.setStyle(css);
+    }
+
+    /** Fundo animado (pixels subindo + brilho atrás do personagem): desligado por padrão, liga em Configurações. */
+    void applyEffects() {
+        boolean on = cfg.effects();
+        glow.setVisible(on);
+        if (on) particles.start();
+        else particles.stop();
+    }
+
+    void setEffects(boolean on) {
+        cfg.effects = on;
+        save();
+        applyEffects();
     }
 
     Account currentAccount() {
@@ -1093,6 +1118,41 @@ public final class PeppaApp extends Application {
                     setBusy(false);
                     status(t("pack.imported", r.profile().name, r.source().label));
                     if (!r.manual().isEmpty()) showManual(r);
+                });
+            } catch (Exception e) {
+                log("ERRO ao importar: " + e.getMessage());
+                ui(() -> {
+                    status(t("pack.importError", e.getMessage()));
+                    progressDone();
+                    setBusy(false);
+                });
+            }
+        });
+    }
+
+    /** Technic ou ATLauncher: cola o link (ou o nome) do modpack e o launcher baixa tudo. */
+    void importModpackLink() {
+        if (busy) return;
+        TextInputDialog d = new TextInputDialog();
+        style(d);
+        d.setTitle(t("pack.link.title"));
+        d.setHeaderText(t("pack.link.header"));
+        d.getEditor().setPromptText(t("pack.link.prompt"));
+        d.getEditor().setPrefColumnCount(42);
+        var r = d.showAndWait();
+        if (r.isEmpty() || r.get().isBlank()) return;
+        String link = r.get().trim();
+        setBusy(true);
+        Progress pr = progress();
+        background("peppa-import-link", () -> {
+            try {
+                ModpackImporter.Result res = importer.importOnline(link, cfg, pr);
+                ui(() -> {
+                    progressDone();
+                    setBusy(false);
+                    status(t("pack.imported", res.profile().name, res.source().label));
+                    refreshAll();
+                    if (!res.manual().isEmpty()) showManual(res);
                 });
             } catch (Exception e) {
                 log("ERRO ao importar: " + e.getMessage());
