@@ -94,7 +94,10 @@ public final class PeppaApp extends Application {
     /** Amplia tudo em telas grandes. */
     private UiScale uiScale;
     /** Fundo escolhido pela pessoa (imagem) e o painel escuro por cima dele. */
-    private final Region bgImage = new Region(), bgDim = new Region();
+    private final BackgroundPane bgImage = new BackgroundPane();
+    private final Region bgDim = new Region();
+    /** Qual arquivo de fundo já está carregado (caminho + data), para não recarregar a cada ajuste. */
+    private String bgLoaded = "";
 
     private final Map<String, Image> icons = new HashMap<>();
     private final Map<String, Page> pages = new LinkedHashMap<>();
@@ -770,8 +773,18 @@ public final class PeppaApp extends Application {
         bgImage.setVisible(on);
         bgDim.setVisible(on);
         if (on) {
-            bgImage.setStyle("-fx-background-image: url('" + img.toUri() + "'); -fx-background-size: cover; "
-                    + "-fx-background-position: center center; -fx-background-repeat: no-repeat;");
+            String key;
+            try {
+                key = img + "|" + Files.getLastModifiedTime(img).toMillis();
+            } catch (IOException e) {
+                key = img.toString();
+            }
+            if (!key.equals(bgLoaded)) {
+                bgLoaded = key;
+                bgImage.setImage(new Image(img.toUri().toString()));
+            }
+            bgImage.setPlacement(cfg.bgX == null ? 0.5 : cfg.bgX, cfg.bgY == null ? 0.5 : cfg.bgY,
+                    cfg.bgZoom == null ? 1 : cfg.bgZoom);
             double a = cfg.backgroundDim() / 100.0;
             bgDim.setStyle(String.format(java.util.Locale.ROOT, "-fx-background-color: rgba(18,8,22,%.2f);", a));
         }
@@ -780,6 +793,81 @@ public final class PeppaApp extends Application {
             if (on) n.getStyleClass().remove("app");
             else if (!n.getStyleClass().contains("app")) n.getStyleClass().add("app");
         }
+    }
+
+    /**
+     * Ajustar o fundo ao vivo: a interface some, fica só a imagem. Arrastar move, a roda do mouse (ou o controle)
+     * dá zoom. "Pronto" salva; "Cancelar" volta como estava.
+     */
+    void adjustBackground() {
+        if (!bgImage.hasImage()) {
+            chooseBackground();
+            if (!bgImage.hasImage()) return;
+        }
+        Node ui = appRoot.getChildren().get(2);
+        double ox = bgImage.px(), oy = bgImage.py(), oz = bgImage.zoom();
+        ui.setVisible(false);
+
+        javafx.scene.control.Slider zoom = new javafx.scene.control.Slider(1, 4, oz);
+        zoom.setPrefWidth(220);
+        zoom.valueProperty().addListener((o, was, is) -> bgImage.setPlacement(bgImage.px(), bgImage.py(), is.doubleValue()));
+        Label tip = new Label(t("settings.bg.adjustTip"));
+        tip.setWrapText(true);
+        Button center = new Button(t("settings.bg.center"));
+        center.setOnAction(e -> {
+            zoom.setValue(1);
+            bgImage.setPlacement(0.5, 0.5, 1);
+        });
+        Button cancel = new Button(t("common.cancel"));
+        Button done = new Button(t("settings.bg.done"));
+        done.getStyleClass().add("btn-fill");
+        Label zl = new Label(t("settings.bg.zoom"));
+        HBox bar = new HBox(12, zl, zoom, center, cancel, done);
+        bar.setAlignment(Pos.CENTER);
+        VBox panel = new VBox(10, tip, bar);
+        panel.setAlignment(Pos.CENTER);
+        panel.getStyleClass().add("card");
+        panel.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+
+        // camada que pega o mouse em cima da imagem
+        StackPane layer = new StackPane(panel);
+        StackPane.setAlignment(panel, Pos.BOTTOM_CENTER);
+        StackPane.setMargin(panel, new javafx.geometry.Insets(0, 0, 40, 0));
+        layer.setStyle("-fx-cursor: move;");
+        panel.setStyle("-fx-cursor: default;");
+        double[] start = new double[4];
+        layer.setOnMousePressed(e -> {
+            start[0] = e.getX();
+            start[1] = e.getY();
+            start[2] = bgImage.px();
+            start[3] = bgImage.py();
+        });
+        layer.setOnMouseDragged(e -> {
+            // a imagem acompanha o mouse: quanto ela passa da janela é o que dá para andar
+            double extraW = bgImage.shownWidth() - bgImage.getWidth();
+            double extraH = bgImage.shownHeight() - bgImage.getHeight();
+            double nx = extraW > 1 ? start[2] - (e.getX() - start[0]) / extraW : 0.5;
+            double ny = extraH > 1 ? start[3] - (e.getY() - start[1]) / extraH : 0.5;
+            bgImage.setPlacement(nx, ny, bgImage.zoom());
+        });
+        layer.setOnScroll(e -> zoom.setValue(BackgroundPane.clamp(zoom.getValue() * (e.getDeltaY() > 0 ? 1.08 : 1 / 1.08), 1, 4)));
+        appRoot.getChildren().add(layer);
+
+        Runnable close = () -> {
+            appRoot.getChildren().remove(layer);
+            ui.setVisible(true);
+        };
+        done.setOnAction(e -> {
+            cfg.bgX = bgImage.px();
+            cfg.bgY = bgImage.py();
+            cfg.bgZoom = bgImage.zoom();
+            save();
+            close.run();
+        });
+        cancel.setOnAction(e -> {
+            bgImage.setPlacement(ox, oy, oz);
+            close.run();
+        });
     }
 
     void chooseBackground() {
@@ -796,6 +884,7 @@ public final class PeppaApp extends Application {
             String dest = "background" + ext;
             Files.copy(f.toPath(), dirs.root.resolve(dest), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             cfg.backgroundImage = dest;
+            cfg.bgX = cfg.bgY = cfg.bgZoom = null;
             save();
             applyBackground();
         } catch (IOException e) {

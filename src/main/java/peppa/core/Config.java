@@ -131,6 +131,8 @@ public final class Config {
     public String backgroundImage;
     /** Quanto o painel escuro cobre a imagem de fundo, de 0 a 90 (%). */
     public Integer backgroundDim;
+    /** Posição (0 a 1, 0.5 = meio) e zoom (1 a 4) da imagem de fundo, escolhidos em "Ajustar". */
+    public Double bgX, bgY, bgZoom;
     /** Abre a janela do log sozinha quando o jogo começa. */
     public Boolean logOnLaunch;
 

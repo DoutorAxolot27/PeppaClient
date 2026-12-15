@@ -199,7 +199,9 @@ final class SettingsPage implements Page {
         dimRow.setAlignment(Pos.CENTER_LEFT);
         GridPane ga = grid();
         ga.addRow(0, label(t("settings.size")), size);
-        ga.addRow(1, label(t("settings.bg")), new HBox(8, bgPick, bgRemove));
+        Button bgAdjust = new Button(t("settings.bg.adjust"));
+        bgAdjust.setOnAction(e -> app.adjustBackground());
+        ga.addRow(1, label(t("settings.bg")), new HBox(8, bgPick, bgAdjust, bgRemove));
         ga.addRow(2, label(t("settings.bg.dim")), dimRow);
         javafx.scene.control.CheckBox effects = new javafx.scene.control.CheckBox(t("settings.effects"));
         effects.setSelected(app.cfg.effects());

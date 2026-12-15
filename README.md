@@ -48,7 +48,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Title bar in the launcher color** (dark purple) on Windows 11 instead of the white strip; on Windows 10 it turns dark.
 - **Cleaner look:** flat Play button, no glow on the tabs, and thin solid lines in the mode color. The animated background (rising pixels and glow) is off by default; turn it on in Settings → Appearance.
 - **Grows with big screens:** the whole interface scales up with the window (or pick 100%–200% in Settings → Appearance).
-- **Your own background image**, with a dark panel in front you can adjust.
+- **Your own background image**, with a dark panel in front you can adjust. **Adjust** lets you drag the image and zoom (mouse wheel) to frame it the way you like.
 - **Log tools:** open the log in its own window (also automatically when the game starts), copy it, open the logs folder.
 - **Integrations keys stay hidden** behind a Show button; they are saved only on your PC.
 - **APSO profile** (Friends tab): one profile for Peppa Client, APSO Connect and Concord. Friends by username, friend requests, online status per app, "forgot my password", and email links that log you in automatically. Runs on Supabase; see [PRIVACY.md](PRIVACY.md). Link your original Minecraft account to get your Minecraft name with a ✓ (Mojang confirms it; your token never leaves your PC).
@@ -221,7 +221,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Barra de título na cor do launcher** (roxo-escuro) no Windows 11, em vez da faixa branca; no Windows 10 ela fica escura.
 - **Visual mais limpo:** botão Jogar liso, abas sem brilho e linhas finas na cor do modo. O fundo animado (pixels subindo e brilho) vem desligado; liga em Configurações → Aparência.
 - **Cresce em tela grande:** a interface inteira aumenta junto com a janela (ou escolha de 100% a 200% em Configurações → Aparência).
-- **Fundo com imagem sua**, com um painel escuro na frente que você ajusta.
+- **Fundo com imagem sua**, com um painel escuro na frente que você ajusta. Em **Ajustar** você arrasta a imagem e dá zoom (roda do mouse) para deixar do seu jeito.
 - **Log:** abrir em janela (também sozinho quando o jogo abre), copiar e abrir a pasta de logs.
 - **Chaves das Integrações escondidas** atrás do botão Mostrar; ficam salvas só no seu PC.
 - **Perfil APSO** (aba Amigos): um perfil só para o Peppa Client, o APSO Connect e o Concord. Amigos pelo apelido, pedidos de amizade, status online por app, "esqueci minha senha" e links do e-mail que já entram sozinhos. Usa o Supabase; veja [PRIVACY.md](PRIVACY.md). Vincule a conta original do Minecraft para ter o seu nick com ✓ (a Mojang confirma; o token nunca sai do seu PC).
