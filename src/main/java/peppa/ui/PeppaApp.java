@@ -12,6 +12,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Hyperlink;
@@ -90,6 +91,10 @@ public final class PeppaApp extends Application {
     Stage stage;
     Scene scene;
     private StackPane appRoot;
+    /** Amplia tudo em telas grandes. */
+    private UiScale uiScale;
+    /** Fundo escolhido pela pessoa (imagem) e o painel escuro por cima dele. */
+    private final Region bgImage = new Region(), bgDim = new Region();
 
     private final Map<String, Image> icons = new HashMap<>();
     private final Map<String, Page> pages = new LinkedHashMap<>();
@@ -181,8 +186,14 @@ public final class PeppaApp extends Application {
         root.getStyleClass().add("app");
 
         // camada por cima de tudo, para a tela de boas-vindas da primeira vez
-        appRoot = new StackPane(root);
-        scene = new Scene(appRoot, 1280, 780);
+        appRoot = new StackPane(bgImage, bgDim, root);
+        appRoot.getStyleClass().add("app");
+        bgImage.setMouseTransparent(true);
+        bgDim.setMouseTransparent(true);
+        appRoot.setMaxWidth(Double.MAX_VALUE);
+        uiScale = new UiScale(appRoot);
+        uiScale.getStyleClass().add("app");
+        scene = new Scene(uiScale, 1280, 780);
         scene.getStylesheets().add(css());
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) show("home");
@@ -194,6 +205,8 @@ public final class PeppaApp extends Application {
 
         setMode(cfg.mode, false);
         applyEffects();
+        applyBackground();
+        applyScale();
         show("home");
         log(AppInfo.NAME + " " + AppInfo.VERSION + " · dados em " + dirs.root);
         javas.forEach(j -> log("Java encontrado: " + j));
@@ -486,7 +499,7 @@ public final class PeppaApp extends Application {
         chip.setOnMouseClicked(e -> setMode(mode, true));
     }
 
-    private HBox footer() {
+    private StackPane footer() {
         Label credits = new Label(AppInfo.NAME + " v" + AppInfo.VERSION + "  ·  " + t("footer.madeBy", AppInfo.AUTHOR)
                 + "  ·  " + AppInfo.STUDIO);
         Hyperlink gh = new Hyperlink("GitHub");
@@ -499,11 +512,20 @@ public final class PeppaApp extends Application {
         progress.setPrefWidth(160);
         progress.setPrefHeight(8);
         progress.setVisible(false);
+        // Três partes que não se empurram: créditos à esquerda, status no meio da janela, aviso à direita.
+        for (Hyperlink h : List.of(site, gh)) h.setPadding(javafx.geometry.Insets.EMPTY);
+        HBox left = new HBox(12, credits, site, gh);
+        left.setAlignment(Pos.CENTER_LEFT);
+        left.setMaxWidth(Region.USE_PREF_SIZE);
         HBox center = new HBox(10, progress, status);
         center.setAlignment(Pos.CENTER);
-        HBox.setHgrow(center, Priority.ALWAYS);
-        HBox f = new HBox(14, credits, site, gh, center, legal);
-        f.setAlignment(Pos.CENTER_LEFT);
+        center.setMaxWidth(420);
+        legal.setMaxWidth(Region.USE_PREF_SIZE);
+        StackPane f = new StackPane(center, left, legal);
+        StackPane.setAlignment(left, Pos.CENTER_LEFT);
+        StackPane.setAlignment(legal, Pos.CENTER_RIGHT);
+        StackPane.setAlignment(center, Pos.CENTER);
+        f.setMinHeight(30);
         f.getStyleClass().add("footer");
         return f;
     }
@@ -730,6 +752,116 @@ public final class PeppaApp extends Application {
         else particles.stop();
     }
 
+    /** Tamanho da interface: 0 = automático (cresce com a janela), ou 1.0 / 1.25 / 1.5 / 1.75 / 2.0. */
+    void applyScale() {
+        if (uiScale != null) uiScale.setManual(cfg.uiScale == null ? 0 : cfg.uiScale);
+    }
+
+    void setUiScale(double s) {
+        cfg.uiScale = s <= 0 ? null : s;
+        save();
+        applyScale();
+    }
+
+    /** Fundo personalizado: a imagem cobre a janela e um painel escuro por cima deixa tudo legível. */
+    void applyBackground() {
+        Path img = cfg.backgroundImage == null ? null : dirs.root.resolve(cfg.backgroundImage);
+        boolean on = img != null && Files.isRegularFile(img);
+        bgImage.setVisible(on);
+        bgDim.setVisible(on);
+        if (on) {
+            bgImage.setStyle("-fx-background-image: url('" + img.toUri() + "'); -fx-background-size: cover; "
+                    + "-fx-background-position: center center; -fx-background-repeat: no-repeat;");
+            double a = cfg.backgroundDim() / 100.0;
+            bgDim.setStyle(String.format(java.util.Locale.ROOT, "-fx-background-color: rgba(18,8,22,%.2f);", a));
+        }
+        // com imagem, o fundo roxo liso sai da frente
+        for (javafx.scene.Node n : List.of(appRoot, appRoot.getChildren().get(2))) {
+            if (on) n.getStyleClass().remove("app");
+            else if (!n.getStyleClass().contains("app")) n.getStyleClass().add("app");
+        }
+    }
+
+    void chooseBackground() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle(t("settings.bg.choose"));
+        fc.getExtensionFilters().add(new FileChooser.ExtensionFilter(t("settings.bg.images"), "*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"));
+        File f = fc.showOpenDialog(stage);
+        if (f == null) return;
+        try {
+            String name = f.getName().toLowerCase();
+            String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')) : ".png";
+            // apaga o fundo antigo e copia o novo para a pasta do launcher (o original pode ser movido depois)
+            if (cfg.backgroundImage != null) Files.deleteIfExists(dirs.root.resolve(cfg.backgroundImage));
+            String dest = "background" + ext;
+            Files.copy(f.toPath(), dirs.root.resolve(dest), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            cfg.backgroundImage = dest;
+            save();
+            applyBackground();
+        } catch (IOException e) {
+            alert(t("common.error.title"), e.getMessage());
+        }
+    }
+
+    void removeBackground() {
+        try {
+            if (cfg.backgroundImage != null) Files.deleteIfExists(dirs.root.resolve(cfg.backgroundImage));
+        } catch (IOException ignored) {
+        }
+        cfg.backgroundImage = null;
+        save();
+        applyBackground();
+    }
+
+    void setBackgroundDim(int pct) {
+        cfg.backgroundDim = pct;
+        save();
+        applyBackground();
+    }
+
+    private Stage logWindow;
+
+    /** Janela separada só com o log, que acompanha o que o jogo escreve. */
+    void openLogWindow() {
+        if (logWindow != null) {
+            logWindow.show();
+            logWindow.toFront();
+            return;
+        }
+        TextArea area = new TextArea(logArea.getText());
+        area.setEditable(false);
+        area.setWrapText(false);
+        area.getStyleClass().add("log-area");
+        logArea.textProperty().addListener((o, was, is) -> {
+            if (is.startsWith(area.getText())) area.appendText(is.substring(area.getText().length()));
+            else area.setText(is);
+        });
+        Button copy = new Button(t("settings.log.copy"));
+        copy.setOnAction(e -> copyLog());
+        Button folder = new Button(t("settings.log.folder"));
+        folder.setOnAction(e -> openPath(dirs.logs()));
+        HBox bar = new HBox(8, copy, folder);
+        bar.setPadding(new javafx.geometry.Insets(10));
+        BorderPane pane = new BorderPane(area, null, null, bar, null);
+        pane.getStyleClass().add("app");
+        Scene sc = new Scene(pane, 900, 520);
+        sc.getStylesheets().add(css());
+        logWindow = new Stage();
+        logWindow.initOwner(stage);
+        logWindow.setTitle(AppInfo.NAME + " · " + t("settings.log"));
+        logWindow.getIcons().setAll(stage.getIcons());
+        logWindow.setScene(sc);
+        logWindow.show();
+        WinTitleBar.apply(logWindow, 0x27162a, 0xf2eaf4);
+    }
+
+    void copyLog() {
+        javafx.scene.input.ClipboardContent c = new javafx.scene.input.ClipboardContent();
+        c.putString(logArea.getText());
+        javafx.scene.input.Clipboard.getSystemClipboard().setContent(c);
+        status(t("settings.log.copied"));
+    }
+
     void setEffects(boolean on) {
         cfg.effects = on;
         save();
@@ -810,6 +942,7 @@ public final class PeppaApp extends Application {
                     status(t("play.opened", String.valueOf(l.java().major()))
                             + (joinServer == null ? "" : "  ·  " + t("play.joining", joinServer)));
                     refreshAll(); // JOGAR vira ENCERRAR
+                    if (Boolean.TRUE.equals(cfg.logOnLaunch)) openLogWindow();
                 });
                 l.process().onExit().thenAccept(proc -> ui(() -> {
                     running = null;
@@ -1133,14 +1266,37 @@ public final class PeppaApp extends Application {
     /** Technic ou ATLauncher: cola o link (ou o nome) do modpack e o launcher baixa tudo. */
     void importModpackLink() {
         if (busy) return;
-        TextInputDialog d = new TextInputDialog();
+        // Uma janela só para qualquer plataforma: cola o link/nome, ou escolhe o arquivo.
+        Dialog<String> d = new Dialog<>();
         style(d);
         d.setTitle(t("pack.link.title"));
         d.setHeaderText(t("pack.link.header"));
-        d.getEditor().setPromptText(t("pack.link.prompt"));
-        d.getEditor().setPrefColumnCount(42);
+        TextField field = new TextField();
+        field.setPromptText(t("pack.link.prompt"));
+        field.setPrefColumnCount(46);
+        HBox logos = new HBox(14);
+        for (String id : new String[]{"modrinth", "curseforge", "technic", "atlauncher", "prism"}) logos.getChildren().add(iconView(id, 22));
+        Button file = new Button(t("pack.chooseFile"));
+        file.setOnAction(e -> {
+            d.setResult("\u0000file");
+            d.close();
+        });
+        Label or = new Label(t("welcome.or"));
+        or.getStyleClass().add("muted");
+        VBox box = new VBox(12, logos, field, new HBox(10, or, file));
+        ((HBox) box.getChildren().get(2)).setAlignment(Pos.CENTER_LEFT);
+        d.getDialogPane().setContent(box);
+        ButtonType go = new ButtonType(t("pack.importGo"), ButtonBar.ButtonData.OK_DONE);
+        d.getDialogPane().getButtonTypes().addAll(go, ButtonType.CANCEL);
+        d.getDialogPane().lookupButton(go).disableProperty().bind(field.textProperty().isEmpty());
+        d.setResultConverter(b -> b == go ? field.getText() : null);
+        Platform.runLater(field::requestFocus);
         var r = d.showAndWait();
         if (r.isEmpty() || r.get().isBlank()) return;
+        if (r.get().equals("\u0000file")) {
+            chooseModpack();
+            return;
+        }
         String link = r.get().trim();
         setBusy(true);
         Progress pr = progress();

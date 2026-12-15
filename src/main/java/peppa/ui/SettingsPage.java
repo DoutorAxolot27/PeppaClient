@@ -43,7 +43,7 @@ final class SettingsPage implements Page {
     private javafx.scene.Node[] modRow = new javafx.scene.Node[0];
     private final Label ofList = new Label();
     private final Label gameDir = new Label();
-    private final TextField clientId = new TextField();
+    private final PasswordField clientId = new PasswordField();
     private final PasswordField cfKey = new PasswordField();
     private boolean loading;
 
@@ -157,7 +157,55 @@ final class SettingsPage implements Page {
         Label keyHint = new Label(t("settings.integrations.hint"));
         keyHint.setWrapText(true);
         keyHint.getStyleClass().addAll("muted", "small");
-        VBox intCard = card(t("settings.integrations"), gi, keyHint);
+        // Fica escondido: as chaves são só deste PC, mas não precisam aparecer na tela para quem estiver olhando.
+        VBox intBody = new VBox(12, gi, keyHint);
+        intBody.setVisible(false);
+        intBody.setManaged(false);
+        Button showInt = new Button(t("settings.integrations.show"));
+        showInt.setOnAction(e -> {
+            boolean show = !intBody.isVisible();
+            intBody.setVisible(show);
+            intBody.setManaged(show);
+            showInt.setText(t(show ? "settings.integrations.hide" : "settings.integrations.show"));
+        });
+        Label intWhy = new Label(t("settings.integrations.why"));
+        intWhy.setWrapText(true);
+        intWhy.getStyleClass().addAll("muted", "small");
+        VBox intCard = card(t("settings.integrations"), intWhy, showInt, intBody);
+
+        // --- aparência: tamanho da interface, fundo com imagem e painel escuro, fundo animado
+        javafx.scene.control.ComboBox<String> size = new javafx.scene.control.ComboBox<>();
+        double[] sizes = {0, 1.0, 1.25, 1.5, 1.75, 2.0};
+        for (double v : sizes) size.getItems().add(v == 0 ? t("settings.size.auto") : Math.round(v * 100) + "%");
+        double cur = app.cfg.uiScale == null ? 0 : app.cfg.uiScale;
+        int idx = 0;
+        for (int i = 0; i < sizes.length; i++) if (Math.abs(sizes[i] - cur) < 0.01) idx = i;
+        size.getSelectionModel().select(idx);
+        size.setOnAction(e -> app.setUiScale(sizes[Math.max(0, size.getSelectionModel().getSelectedIndex())]));
+        Button bgPick = new Button(t("settings.bg.choose"));
+        bgPick.setOnAction(e -> app.chooseBackground());
+        Button bgRemove = new Button(t("settings.bg.remove"));
+        bgRemove.setOnAction(e -> app.removeBackground());
+        javafx.scene.control.Slider dim = new javafx.scene.control.Slider(0, 90, app.cfg.backgroundDim());
+        dim.setBlockIncrement(5);
+        dim.setPrefWidth(200);
+        Label dimValue = new Label(app.cfg.backgroundDim() + "%");
+        dim.valueProperty().addListener((o, was, is) -> dimValue.setText(Math.round(is.doubleValue()) + "%"));
+        dim.valueChangingProperty().addListener((o, was, is) -> {
+            if (!is) app.setBackgroundDim((int) Math.round(dim.getValue()));
+        });
+        dim.setOnMouseReleased(e -> app.setBackgroundDim((int) Math.round(dim.getValue())));
+        HBox dimRow = new HBox(10, dim, dimValue);
+        dimRow.setAlignment(Pos.CENTER_LEFT);
+        GridPane ga = grid();
+        ga.addRow(0, label(t("settings.size")), size);
+        ga.addRow(1, label(t("settings.bg")), new HBox(8, bgPick, bgRemove));
+        ga.addRow(2, label(t("settings.bg.dim")), dimRow);
+        javafx.scene.control.CheckBox effects = new javafx.scene.control.CheckBox(t("settings.effects"));
+        effects.setSelected(app.cfg.effects());
+        effects.setOnAction(e -> app.setEffects(effects.isSelected()));
+        effects.setWrapText(true);
+        VBox lookCard = card(t("settings.look"), ga, effects);
 
         // --- OptiFine: versões já importadas, importar vários de uma vez (arquivos ou pasta)
         ofList.getStyleClass().add("muted");
@@ -213,17 +261,32 @@ final class SettingsPage implements Page {
         HBox.setHgrow(data, Priority.ALWAYS);
         HBox dataRow = new HBox(10, dataLabel, data, openData);
         dataRow.setAlignment(Pos.CENTER_LEFT);
-        javafx.scene.control.CheckBox effects = new javafx.scene.control.CheckBox(t("settings.effects"));
-        effects.setSelected(app.cfg.effects());
-        effects.setOnAction(e -> app.setEffects(effects.isSelected()));
-        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, effects, new HBox(8, siteBtn, gh));
+        VBox launcherCard = card(t("settings.launcher"), ver, dataRow, new HBox(8, siteBtn, gh));
 
         // --- log
         app.logArea.setPrefRowCount(12);
-        VBox logCard = card(t("settings.log"), app.logArea);
+        Button logWin = new Button(t("settings.log.window"));
+        logWin.setOnAction(e -> app.openLogWindow());
+        Button logCopy = new Button(t("settings.log.copy"));
+        logCopy.setOnAction(e -> app.copyLog());
+        Button logFolder = new Button(t("settings.log.folder"));
+        logFolder.setOnAction(e -> app.openPath(app.dirs().logs()));
+        Button logClear = new Button(t("settings.log.clear"));
+        logClear.setOnAction(e -> app.logArea.clear());
+        javafx.scene.control.CheckBox logAuto = new javafx.scene.control.CheckBox(t("settings.log.onLaunch"));
+        logAuto.setSelected(Boolean.TRUE.equals(app.cfg.logOnLaunch));
+        logAuto.setOnAction(e -> {
+            app.cfg.logOnLaunch = logAuto.isSelected() ? Boolean.TRUE : null;
+            app.save();
+        });
+        Region logGap = new Region();
+        HBox.setHgrow(logGap, Priority.ALWAYS);
+        HBox logBar = new HBox(8, logWin, logCopy, logFolder, logClear, logGap, logAuto);
+        logBar.setAlignment(Pos.CENTER_LEFT);
+        VBox logCard = card(t("settings.log"), logBar, app.logArea);
 
         VBox colL = new VBox(14, accCard, profCard);
-        VBox colR = new VBox(14, langCard, ofCard, intCard, launcherCard);
+        VBox colR = new VBox(14, langCard, lookCard, ofCard, intCard, launcherCard);
         HBox cols = new HBox(18, colL, colR);
         HBox.setHgrow(colL, Priority.ALWAYS);
         HBox.setHgrow(colR, Priority.ALWAYS);

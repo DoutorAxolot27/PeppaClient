@@ -71,11 +71,12 @@
 .nametag:hover { -fx-background-color: rgba(0,0,0,0.6); }
 .nametag-name { -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: white; }
 .nametag-type { -fx-font-size: 11px; -fx-text-fill: -muted; }
-.button.play { -fx-background-color: #7c4dff; -fx-border-color: transparent;
+/* Jogar: cor lisa com a borda de baixo mais escura, como um botão de bloco (sem brilho) */
+.button.play { -fx-background-color: #5a2fd6, #7c4dff; -fx-background-insets: 0, 0 0 6 0; -fx-border-color: transparent;
     -fx-text-fill: white; -fx-font-size: 30px; -fx-font-weight: bold; -fx-background-radius: 16; -fx-border-radius: 16;
     -fx-min-width: 330; -fx-min-height: 78; -fx-padding: 0 0 3 0; }
-.button.play:hover { -fx-background-color: #8c62ff; }
-.button.play:pressed { -fx-background-color: #6a3be6; }
+.button.play:hover { -fx-background-color: #6438e0, #8c62ff; }
+.button.play:pressed { -fx-background-color: #5a2fd6, #6a3be6; -fx-background-insets: 0, 4 0 2 0; }
 .button.play:disabled { -fx-opacity: 0.55; }
 .button.version-pill { -fx-background-color: rgba(127,71,255,0.14); -fx-border-color: rgba(127,71,255,0.7);
     -fx-border-width: 2; -fx-background-radius: 22; -fx-border-radius: 22; -fx-padding: 7 18; -fx-font-size: 14px; }
@@ -93,6 +94,7 @@
 .page-accent.red { -fx-background-color: -red; }
 .page-accent.purple { -fx-background-color: -purple; }
 .page-accent.blue { -fx-background-color: -blue; }
+.title-dot { -fx-min-width: 10; -fx-min-height: 10; -fx-max-width: 10; -fx-max-height: 10; -fx-background-radius: 2; }
 .section-title { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: -text; }
 .card { -fx-background-color: -card; -fx-background-radius: 16; -fx-border-color: -line; -fx-border-radius: 16; -fx-padding: 16; }
 .row-card { -fx-background-color: rgba(255,255,255,0.035); -fx-background-radius: 12; -fx-padding: 10 12; }
@@ -136,7 +138,7 @@
 .combo-box-popup .list-view .list-cell { -fx-background-color: -card-solid; -fx-text-fill: -text; }
 .combo-box-popup .list-view .list-cell:hover, .combo-box-popup .list-view .list-cell:selected { -fx-background-color: -purple; }
 .spinner .text-field { -fx-background-color: transparent; -fx-border-color: transparent; }
-.check-box .label { -fx-text-fill: -text; }
+.check-box, .check-box .label, .check-box .text { -fx-text-fill: -text; }
 .check-box .box { -fx-background-color: rgba(0,0,0,0.25); -fx-border-color: -line-strong; -fx-border-radius: 3; }
 .check-box:selected .mark { -fx-background-color: white; }
 .check-box:selected .box { -fx-background-color: -purple; }
@@ -185,8 +187,8 @@
 .status-text { -fx-font-size: 12px; -fx-text-fill: -text; }
 
 /* botão JOGAR vira ENCERRAR enquanto o jogo está aberto */
-.button.play.stop { -fx-background-color: #e8285e; }
-.button.play.stop:hover { -fx-background-color: #f2416f; }
+.button.play.stop { -fx-background-color: #b51a46, #e8285e; }
+.button.play.stop:hover { -fx-background-color: #c4204f, #f2416f; }
 .server-version { -fx-pref-width: 170; }
 
 /* conta em uso, no topo */

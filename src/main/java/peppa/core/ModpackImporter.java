@@ -148,10 +148,80 @@ public final class ModpackImporter {
         String lower = s.toLowerCase();
         if (lower.contains("technicpack.net")) return technicOnline(technicSlug(s), cfg, pr);
         if (lower.contains("atlauncher.com")) return atlauncher(atlName(s), cfg, pr);
-        // Só o nome: procura primeiro no ATLauncher (nomes como "SevTech: Ages"), depois no Technic (slugs como "tekkit").
+        if (lower.contains("modrinth.com")) return modrinthOnline(pathAfter(s, "/modpack/"), cfg, pr);
+        if (lower.contains("curseforge.com")) {
+            String slug = pathAfter(s, "/modpacks/");
+            pr.update(I18n.t("progress.packInfo"), -1);
+            String[] file = new CurseForgeClient(cfg.curseforgeKey()).modpackDownload(slug);
+            return downloadAndImport(file[1], file[0], cfg, pr);
+        }
+        // Só o nome: ATLauncher (nomes como "SevTech: Ages"), depois Modrinth (nome exato), depois Technic (slugs como "tekkit").
         JsonObject atl = atlFind(s);
         if (atl != null) return atlauncher(Json.str(atl, "name"), cfg, pr);
+        String mr = modrinthFind(s);
+        if (mr != null) return modrinthOnline(mr, cfg, pr);
         return technicOnline(s.toLowerCase().replace(' ', '-'), cfg, pr);
+    }
+
+    /** "https://modrinth.com/modpack/fabulously-optimized/versions" + "/modpack/" → "fabulously-optimized". */
+    static String pathAfter(String url, String marker) {
+        String s = url;
+        int i = s.toLowerCase().indexOf(marker);
+        if (i >= 0) s = s.substring(i + marker.length());
+        int q = s.indexOf('?');
+        if (q >= 0) s = s.substring(0, q);
+        int h = s.indexOf('#');
+        if (h >= 0) s = s.substring(0, h);
+        int slash = s.indexOf('/');
+        if (slash >= 0) s = s.substring(0, slash);
+        return s.trim();
+    }
+
+    /** Modrinth: o .mrpack mais novo do modpack. */
+    private Result modrinthOnline(String slug, Config cfg, Progress pr) throws IOException {
+        pr.update(I18n.t("progress.packInfo"), -1);
+        var versions = com.google.gson.JsonParser.parseString(
+                getText("https://api.modrinth.com/v2/project/" + urlSafe(slug) + "/version")).getAsJsonArray();
+        for (var v : versions) {
+            var files = v.getAsJsonObject().getAsJsonArray("files");
+            if (files == null) continue;
+            JsonObject pick = null;
+            for (var f : files) {
+                JsonObject o = f.getAsJsonObject();
+                String fn = Json.str(o, "filename");
+                if (fn == null || !fn.endsWith(".mrpack")) continue;
+                if (pick == null || o.has("primary") && o.get("primary").getAsBoolean()) pick = o;
+            }
+            if (pick != null) return downloadAndImport(Json.str(pick, "url"), Json.str(pick, "filename"), cfg, pr);
+        }
+        throw new IOException("Esse projeto do Modrinth não tem nenhum .mrpack: " + slug);
+    }
+
+    /** Procura um modpack no Modrinth com o nome exato (sem diferença de maiúsculas). */
+    private String modrinthFind(String name) {
+        try {
+            String q = java.net.URLEncoder.encode(name, StandardCharsets.UTF_8);
+            JsonObject r = getJson("https://api.modrinth.com/v2/search?limit=5&facets=%5B%5B%22project_type%3Amodpack%22%5D%5D&query=" + q);
+            for (var h : r.getAsJsonArray("hits")) {
+                JsonObject o = h.getAsJsonObject();
+                if (name.trim().equalsIgnoreCase(Json.str(o, "title"))) return Json.str(o, "slug");
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /** Baixa o arquivo do modpack (mrpack ou zip) e importa como se tivesse sido arrastado. */
+    private Result downloadAndImport(String url, String fileName, Config cfg, Progress pr) throws IOException {
+        Path tmpDir = Files.createTempDirectory("peppa-pack");
+        try {
+            Path file = tmpDir.resolve(fileName == null ? "modpack.zip" : fileName.replaceAll("[\\\\/:*?\"<>|]", "_"));
+            downloader.downloadAll(List.of(new Downloader.Task(urlSafe(url), file, null, 0)), pr, I18n.t("progress.packFiles"));
+            if (detect(file) == Source.ZIP) throw new IOException("Esse arquivo não parece um modpack.");
+            return importPack(file, cfg, null, pr);
+        } finally {
+            deleteTree(tmpDir);
+        }
     }
 
     /** "…/modpack/tekxit-3-official-1122.1253751/…" → "tekxit-3-official-1122". */

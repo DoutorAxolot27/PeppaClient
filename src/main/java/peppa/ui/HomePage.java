@@ -65,6 +65,9 @@ final class HomePage implements Page {
     private final VBox newsBox = new VBox(10);
     private String skinKey = "";
     private boolean newsLoaded;
+    /** Quadradinho e linha de cima dos cards: mudam de cor junto com o modo. */
+    private final List<Region> dots = new java.util.ArrayList<>();
+    private final List<VBox> cards = new java.util.ArrayList<>();
 
     HomePage(PeppaApp app) {
         this.app = app;
@@ -121,16 +124,24 @@ final class HomePage implements Page {
 
         root.setLeft(side(t("home.servers"), servers, "amigos", t("home.seeAll")));
         root.setRight(side(t("home.news"), newsBox, "newz", t("home.seeAll")));
+        // Em monitor muito largo, as laterais não fogem para os cantos.
+        root.setMaxWidth(1560);
     }
 
     private VBox side(String title, VBox body, String page, String linkText) {
         Label t = new Label(title);
         t.getStyleClass().add("section-title");
+        Region dot = new Region();
+        dot.getStyleClass().add("title-dot");
+        dots.add(dot);
+        HBox head = new HBox(9, dot, t);
+        head.setAlignment(Pos.CENTER_LEFT);
         Label more = new Label(linkText);
         more.getStyleClass().add("back-link");
         more.setOnMouseClicked(e -> app.show(page));
-        VBox card = new VBox(12, t, body, more);
+        VBox card = new VBox(12, head, body, more);
         card.getStyleClass().add("side-card");
+        cards.add(card);
         card.setPrefWidth(280);
         card.setMaxWidth(280);
         VBox wrap = new VBox(card);
@@ -177,6 +188,9 @@ final class HomePage implements Page {
         if (running) play.getStyleClass().add("stop");
         play.setDisable(!running && app.busy());
         Color c = app.george() ? Color.web("#3a46ff") : Color.web("#ff1654");
+        String hex = app.george() ? "#3a46ff" : "#ff1654";
+        for (Region d : dots) d.setStyle("-fx-background-color: " + hex + ";");
+        for (VBox cd : cards) cd.setStyle("-fx-border-color: " + hex + " -line -line -line; -fx-border-width: 3 1 1 1;");
         pedestal.setFill(new RadialGradient(0, 0, 0.5, 0.5, 0.5, true, CycleMethod.NO_CYCLE,
                 new Stop(0, c.deriveColor(0, 1, 1, 0.55)), new Stop(0.6, c.deriveColor(0, 1, 1, 0.18)),
                 new Stop(1, Color.TRANSPARENT)));
@@ -310,7 +324,22 @@ final class HomePage implements Page {
                         t.setWrapText(true);
                         Label d = new Label(n.date());
                         d.getStyleClass().addAll("muted", "small");
-                        VBox item = new VBox(2, t, d);
+                        VBox text = new VBox(2, t, d);
+                        text.setMinWidth(0);
+                        HBox.setHgrow(text, Priority.ALWAYS);
+                        HBox item = new HBox(10, text);
+                        item.setAlignment(Pos.CENTER_LEFT);
+                        if (n.imageUrl() != null && !n.imageUrl().isBlank()) {
+                            ImageView thumb = new ImageView(new Image(n.imageUrl(), 64, 64, true, true, true));
+                            thumb.setFitWidth(52);
+                            thumb.setFitHeight(52);
+                            thumb.setPreserveRatio(true);
+                            javafx.scene.shape.Rectangle clip = new javafx.scene.shape.Rectangle(52, 52);
+                            clip.setArcWidth(10);
+                            clip.setArcHeight(10);
+                            thumb.setClip(clip);
+                            item.getChildren().add(0, thumb);
+                        }
                         item.getStyleClass().add("row-card");
                         item.setStyle("-fx-cursor: hand;");
                         if (n.link() != null) item.setOnMouseClicked(e -> app.browse(n.link()));

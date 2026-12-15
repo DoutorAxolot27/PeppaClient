@@ -33,7 +33,8 @@ final class PacksPage implements Page {
     private final ObservableList<Profile> packs = FXCollections.observableArrayList();
     private final Button importBtn = new Button(t("pack.import"));
     private final Button createBtn = new Button(t("pack.create"));
-    private final Button linkBtn = new Button(t("pack.link"));
+    private final javafx.scene.control.ToggleGroup filterGroup = new javafx.scene.control.ToggleGroup();
+    private final HBox filters = new HBox(6);
 
     PacksPage(PeppaApp app) {
         this.app = app;
@@ -50,15 +51,21 @@ final class PacksPage implements Page {
             l.setGraphicTextGap(8);
             formats.getChildren().add(l);
         }
-        Label mine = new Label(t("pack.mine"), app.iconView("custom", 24));
-        mine.setGraphicTextGap(8);
-        formats.getChildren().add(mine);
 
         importBtn.getStyleClass().addAll("btn-fill", "blue");
-        importBtn.setOnAction(e -> app.chooseModpack());
-        linkBtn.setGraphic(new HBox(4, app.iconView("technic", 16), app.iconView("atlauncher", 16)));
-        linkBtn.getStyleClass().add("blue");
-        linkBtn.setOnAction(e -> app.importModpackLink());
+        importBtn.setOnAction(e -> app.importModpackLink());
+        for (String[] f : new String[][]{{"all", "pack.filter.all"}, {"mine", "pack.filter.mine"}, {"imported", "pack.filter.imported"}}) {
+            javafx.scene.control.ToggleButton b = new javafx.scene.control.ToggleButton(t(f[1]));
+            b.getStyleClass().add("kind-tab");
+            b.setToggleGroup(filterGroup);
+            b.setUserData(f[0]);
+            if (f[0].equals("all")) b.setSelected(true);
+            filters.getChildren().add(b);
+        }
+        filterGroup.selectedToggleProperty().addListener((o, was, is) -> {
+            if (is == null) was.setSelected(true);
+            else refresh();
+        });
         createBtn.setGraphic(app.iconView("custom", 18));
         createBtn.getStyleClass().add("btn-fill");
         createBtn.setOnAction(e -> app.createPack());
@@ -68,7 +75,11 @@ final class PacksPage implements Page {
         list.setPlaceholder(new Label(t("pack.empty")));
         VBox.setVgrow(list, Priority.ALWAYS);
 
-        VBox card = new VBox(14, hint, formats, new HBox(10, importBtn, linkBtn, createBtn), list);
+        javafx.scene.layout.Region gap = new javafx.scene.layout.Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+        HBox buttons = new HBox(10, importBtn, createBtn, gap, filters);
+        buttons.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        VBox card = new VBox(14, hint, formats, buttons, list);
         card.getStyleClass().add("card");
         VBox.setVgrow(card, Priority.ALWAYS);
 
@@ -93,9 +104,14 @@ final class PacksPage implements Page {
 
     @Override
     public void refresh() {
-        packs.setAll(app.cfg.profiles.stream().filter(p -> p.source != null).toList());
+        String f = filterGroup.getSelectedToggle() == null ? "all" : (String) filterGroup.getSelectedToggle().getUserData();
+        packs.setAll(app.cfg.profiles.stream().filter(p -> p.source != null)
+                .filter(p -> switch (f) {
+                    case "mine" -> ModpackCreator.SOURCE.equals(p.source);
+                    case "imported" -> !ModpackCreator.SOURCE.equals(p.source);
+                    default -> true;
+                }).toList());
         importBtn.setDisable(app.busy());
-        linkBtn.setDisable(app.busy());
     }
 
     private final class PackCell extends ListCell<Profile> {

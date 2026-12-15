@@ -170,6 +170,23 @@ public final class CurseForgeClient {
                 Json.str(f, "downloadUrl"), sha1, Json.num(f, "fileLength", 0), req);
     }
 
+    /** Arquivo principal de um modpack pelo slug do site (curseforge.com/minecraft/modpacks/&lt;slug&gt;): {nome, link}. */
+    public String[] modpackDownload(String slug) throws IOException {
+        JsonObject r = get("mods/search?gameId=" + MINECRAFT + "&classId=4471&slug="
+                + URLEncoder.encode(slug, StandardCharsets.UTF_8));
+        JsonArray data = r.getAsJsonArray("data");
+        if (data == null || data.isEmpty()) throw new IOException("Modpack não encontrado no CurseForge: " + slug);
+        JsonObject mod = data.get(0).getAsJsonObject();
+        long id = Json.num(mod, "id", 0), fileId = Json.num(mod, "mainFileId", 0);
+        JsonObject f = get("mods/" + id + "/files/" + fileId).getAsJsonObject("data");
+        String url = Json.str(f, "downloadUrl");
+        if (url == null) {
+            throw new IOException("O autor de \"" + Json.str(mod, "name") + "\" só deixa baixar pelo site do CurseForge. "
+                    + "Baixe o .zip lá e arraste aqui na aba Modpacks.");
+        }
+        return new String[]{Json.str(f, "fileName"), url};
+    }
+
     private JsonObject get(String path) throws IOException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(API + path)).timeout(Duration.ofSeconds(30))
                 .header("x-api-key", key).header("Accept", "application/json")

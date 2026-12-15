@@ -125,6 +125,19 @@ public final class Config {
         return Boolean.TRUE.equals(effects);
     }
 
+    /** Tamanho da interface (1.25 = 125%). Vazio = automático, cresce com a janela. */
+    public Double uiScale;
+    /** Imagem de fundo escolhida, dentro da pasta do launcher (ex.: "background.png"). Vazio = roxo liso. */
+    public String backgroundImage;
+    /** Quanto o painel escuro cobre a imagem de fundo, de 0 a 90 (%). */
+    public Integer backgroundDim;
+    /** Abre a janela do log sozinha quando o jogo começa. */
+    public Boolean logOnLaunch;
+
+    public int backgroundDim() {
+        return backgroundDim == null ? 70 : Math.max(0, Math.min(90, backgroundDim));
+    }
+
     public boolean needsWelcome() {
         return Boolean.FALSE.equals(welcomeDone);
     }
