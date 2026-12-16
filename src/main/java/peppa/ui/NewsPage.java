@@ -121,29 +121,52 @@ final class NewsPage implements Page {
     }
 
     /**
-     * As notas das versões vêm em dois blocos ("## 🇺🇸 English" e "## 🇧🇷 Português").
-     * Mostra só o bloco do idioma da interface (português para pt-BR, inglês para os outros),
-     * sem os símbolos do markdown e com as listas em "•".
+     * As notas das versões vêm em dois blocos, português e inglês: separados por "---" ou com títulos
+     * "## 🇧🇷 Português" / "## 🇺🇸 English". Mostra só o bloco do idioma da interface (português para pt-BR,
+     * inglês para os outros), sem os símbolos do markdown, sem a linha de download e com as listas em "•".
      */
     static String releaseText(String body) {
+        return releaseText(body, I18n.portuguese());
+    }
+
+    static String releaseText(String body, boolean portuguese) {
         if (body == null || body.isBlank()) return "";
         String text = body.replace("\r", "");
-        String[] sections = text.split("(?m)^##\\s+");
         String chosen = null;
-        for (String s : sections) {
+        for (String s : text.split("(?m)^##\\s+")) {
             String head = s.lines().findFirst().orElse("").toLowerCase();
-            boolean pt = head.contains("portugu");
-            boolean en = head.contains("english");
-            if (I18n.portuguese() ? pt : en) chosen = s.substring(s.indexOf('\n') + 1);
+            if (portuguese ? head.contains("portugu") : head.contains("english")) chosen = s.substring(s.indexOf('\n') + 1);
         }
-        if (chosen == null) chosen = text;
+        if (chosen == null) {
+            String[] blocks = text.split("(?m)^\\s*-{3,}\\s*$");
+            if (blocks.length > 1) {
+                for (String b : blocks) if (looksPortuguese(b) == portuguese) chosen = b;
+                if (chosen == null) chosen = blocks[0];
+            } else {
+                chosen = text;
+            }
+        }
         String clean = chosen
+                .replaceAll("(?m)^.*setup\\.exe.*$", "") // "Baixe o ..._setup.exe": no launcher não faz sentido
                 .replaceAll("[\\x{1F1E6}-\\x{1F1FF}]", "")
-                .replaceAll("\\*\\*|`|^#+\\s*", "")
+                .replaceAll("!?\\[([^\\]]*)]\\([^)]*\\)", "$1") // [texto](link) vira só o texto
+                .replaceAll("\\*\\*|__|`", "")
+                .replaceAll("(?m)^\\s*#+\\s*", "")
+                .replaceAll("(?m)^\\s*>\\s?", "")
                 .replaceAll("(?m)^\\s*[-*]\\s+", "•  ")
+                .replaceAll("(?m)[ \t]+$", "")
                 .replaceAll("\n{3,}", "\n\n")
                 .trim();
         return clean.length() > 700 ? clean.substring(0, 700).trim() + "…" : clean;
+    }
+
+    private static boolean looksPortuguese(String s) {
+        String l = s.toLowerCase();
+        int pt = 0;
+        for (String w : new String[]{"novidades", "baixe", "você", "ção", "ções", " não ", " para "}) if (l.contains(w)) pt++;
+        int en = 0;
+        for (String w : new String[]{"what's new", "download", " you ", " the ", " and ", " with "}) if (l.contains(w)) en++;
+        return pt >= en;
     }
 
     private void showNews(List<NewsClient.News> list) {

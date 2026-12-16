@@ -3,7 +3,7 @@ package peppa.core;
 /** Nome, versão e autoria do launcher (rodapé, checagem de atualização, logs). */
 public final class AppInfo {
     public static final String NAME = "Peppa Client";
-    public static final String VERSION = "0.3.17";
+    public static final String VERSION = "0.3.18";
     public static final String AUTHOR = "DoutorAxolot27";
     public static final String STUDIO = "APSO Studio";
     public static final String REPO = "DoutorAxolot27/PeppaClient";
@@ -23,6 +23,7 @@ public final class AppInfo {
 
     private static int[] parse(String v) {
         int[] out = new int[3];
+        if (v == null) return out;
         String[] p = v.replaceFirst("^[vV]", "").split("[.-]");
         for (int i = 0; i < 3 && i < p.length; i++) {
             try {

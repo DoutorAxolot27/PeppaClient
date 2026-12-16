@@ -832,6 +832,7 @@ final class SkinsPage implements Page {
 
     private Config.WardrobeItem store(Path png, String name) throws Exception {
         String folder = storeFolder != null ? storeFolder : currentFolder == null ? "" : currentFolder;
+        if (Config.randomName(name)) name = app.cfg.freeSkinName();
         Config.WardrobeItem it = app.skins.addToWardrobe(png, name, folder);
         app.cfg.wardrobe.add(it);
         app.save();

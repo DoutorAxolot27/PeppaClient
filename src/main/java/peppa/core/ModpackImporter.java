@@ -813,7 +813,7 @@ public final class ModpackImporter {
 
     private Profile newProfile(Config cfg, String name, Source source) {
         Profile p = new Profile();
-        p.name = name == null || name.isBlank() ? "Modpack" : name.trim();
+        p.name = cfg.uniqueProfileName(name == null || name.isBlank() ? "Modpack" : name.trim());
         p.id = cfg.uniqueProfileId(p.name);
         p.mode = "george";
         p.source = source.id;

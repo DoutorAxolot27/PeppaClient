@@ -50,11 +50,14 @@ public final class NewsClient {
         for (JsonElement el : JsonParser.parseString(text).getAsJsonArray()) {
             JsonObject r = el.getAsJsonObject();
             if (r.has("draft") && r.get("draft").getAsBoolean()) continue;
+            if (r.has("prerelease") && r.get("prerelease").getAsBoolean()) continue; // testes não viram aviso de atualização
             String date = Json.str(r, "published_at");
             out.add(new Release(Json.str(r, "tag_name"), Json.str(r, "name"),
                     date == null ? "" : date.substring(0, Math.min(10, date.length())),
                     Json.str(r, "body"), Json.str(r, "html_url")));
         }
+        // O GitHub ordena pela data de criação; a mais nova por número vem primeiro.
+        out.sort((a, b) -> AppInfo.isNewer(a.tag(), b.tag()) ? -1 : AppInfo.isNewer(b.tag(), a.tag()) ? 1 : 0);
         return out;
     }
 }

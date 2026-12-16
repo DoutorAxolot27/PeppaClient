@@ -130,6 +130,7 @@ public final class PeppaApp extends Application {
     /** Barra de título do Windows na cor do launcher (o -bg do tema), em vez da faixa branca. */
     private void paintTitleBar() {
         WinTitleBar.apply(stage, 0x27162a, 0xf2eaf4);
+        WinTitleBar.applyToAllWindows(0x27162a, 0xf2eaf4);
     }
 
     @Override
@@ -1275,7 +1276,7 @@ public final class PeppaApp extends Application {
         style(d);
         d.showAndWait().ifPresent(r -> {
             Profile p = new Profile();
-            p.name = r.name();
+            p.name = cfg.uniqueProfileName(r.name());
             p.id = cfg.uniqueProfileId(r.name());
             p.mcVersion = r.mc();
             p.loader = r.loader();
@@ -1475,11 +1476,14 @@ public final class PeppaApp extends Application {
     // ================================================================= utilidades
 
     Image icon(String name) {
-        return icons.computeIfAbsent(name, n -> {
-            var url = getClass().getResource("/peppa/ui/icons/" + n + ".png");
-            return url == null ? icons.computeIfAbsent("peppa", x -> new Image(getClass()
-                    .getResource("/peppa/ui/icons/peppa.png").toExternalForm())) : new Image(url.toExternalForm());
-        });
+        Image cached = icons.get(name);
+        if (cached != null) return cached;
+        // Ícone que não existe vira o porco padrão (sem mexer no mapa dentro de outro computeIfAbsent,
+        // o que dava ConcurrentModificationException).
+        var url = getClass().getResource("/peppa/ui/icons/" + name + ".png");
+        Image img = url == null ? (name.equals("peppa") ? null : icon("peppa")) : new Image(url.toExternalForm());
+        if (img != null) icons.put(name, img);
+        return img;
     }
 
     ImageView iconView(String name, double size) {

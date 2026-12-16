@@ -52,7 +52,7 @@ public final class PeppaModInstaller {
 
     /** Perfil pronto: Forge 1.8.9 com o mod do Peppa ligado. */
     public static Profile pvpProfile(Config cfg) {
-        Profile p = Profile.forge(cfg.uniqueProfileId("peppa-pvp"), "Peppa PvP 1.8.9", MC, "11.15.1.2318", 3072, "peppa");
+        Profile p = Profile.forge(cfg.uniqueProfileId("peppa-pvp"), cfg.uniqueProfileName("Peppa PvP 1.8.9"), MC, "11.15.1.2318", 3072, "peppa");
         p.peppaMod = true;
         p.icon = "builtin:peppa";
         return p;

@@ -98,7 +98,7 @@ public final class ModpackCreator {
 
     public Profile create(Config cfg, String name, String mc, String loader, String loaderVersion) throws IOException {
         Profile p = new Profile();
-        p.name = name == null || name.isBlank() ? "Meu modpack" : name.trim();
+        p.name = cfg.uniqueProfileName(name == null || name.isBlank() ? "Meu modpack" : name.trim());
         p.id = cfg.uniqueProfileId(p.name);
         p.mcVersion = mc;
         p.loader = loader;

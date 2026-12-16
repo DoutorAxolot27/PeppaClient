@@ -66,12 +66,16 @@ public final class JavaFinder {
         return out;
     }
 
-    /** Java mais adequado: mesma versão principal (64 bits primeiro); para 17+ aceita a mais próxima acima. */
+    /**
+     * Java mais adequado: mesma versão principal (64 bits primeiro); para 16+ aceita a mais próxima acima
+     * (a 1.17 pede Java 16, que quase ninguém tem, e roda bem no 17). O Java 8 continua exato: o Forge antigo
+     * não abre em Java mais novo.
+     */
     public static Optional<JavaInstall> pick(List<JavaInstall> all, int required) {
         Comparator<JavaInstall> pref = Comparator.comparing((JavaInstall j) -> !j.is64() && OS.is64Bit())
                 .thenComparingInt(JavaInstall::major);
         Optional<JavaInstall> exact = all.stream().filter(j -> j.major() == required).min(pref);
-        if (exact.isPresent() || required < 17) return exact;
+        if (exact.isPresent() || required < 16) return exact;
         return all.stream().filter(j -> j.major() > required).min(pref);
     }
 

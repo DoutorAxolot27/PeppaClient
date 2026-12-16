@@ -104,6 +104,37 @@ public final class Config {
         return env != null && !env.isBlank() ? env.trim() : curseforgeApiKey == null ? null : curseforgeApiKey.trim();
     }
 
+    /** Perfis com o mesmo nome (dois modpacks iguais): o segundo vira "Nome (2)". @return quantos mudaram */
+    int renameDuplicateProfiles() {
+        int n = 0;
+        List<Profile> all = profiles;
+        profiles = new ArrayList<>();
+        for (Profile p : all) {
+            if (p.name != null) {
+                String free = uniqueProfileName(p.name);
+                if (!free.equals(p.name.trim())) {
+                    p.name = free;
+                    n++;
+                }
+            }
+            profiles.add(p);
+        }
+        return n;
+    }
+
+    /** Nome livre para um perfil novo: "Meu modpack", "Meu modpack (2)"… (sem diferenciar maiúsculas). */
+    public String uniqueProfileName(String name) {
+        String base = name == null || name.isBlank() ? "Modpack" : name.trim();
+        Set<String> used = new HashSet<>();
+        for (Profile p : profiles) if (p.name != null) used.add(p.name.trim().toLowerCase());
+        if (!used.contains(base.toLowerCase())) return base;
+        String stem = base.replaceAll("\\s*\\(\\d+\\)$", "");
+        for (int i = 2; ; i++) {
+            String n = stem + " (" + i + ")";
+            if (!used.contains(n.toLowerCase())) return n;
+        }
+    }
+
     /** Id livre para um perfil novo a partir de um nome. */
     public String uniqueProfileId(String name) {
         String base = name.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
@@ -166,8 +197,41 @@ public final class Config {
         boolean changed = c.ensureBaseProfiles();
         if (changed) c.cleanupAutoMods(dirs);
         if (c.recoverOrphans(dirs) > 0) changed = true;
+        if (c.renameRandomSkins() > 0) changed = true;
+        if (c.renameDuplicateProfiles() > 0) changed = true;
         if (changed) c.save(dirs);
         return c;
+    }
+
+    /**
+     * Nome que parece sorteado (hash de download, UUID, id do launcher), como "43e38ad1f0c2…".
+     * Esses não dizem nada para a pessoa e viram "Skin N".
+     */
+    public static boolean randomName(String s) {
+        if (s == null) return true;
+        String t = s.trim().toLowerCase();
+        if (t.startsWith("skin ")) t = t.substring(5).trim();
+        return t.isEmpty() || t.matches("[0-9a-f-]{8,}") && t.matches(".*\\d.*") && t.matches(".*[a-f].*");
+    }
+
+    /** Skins com nome sorteado ganham "Skin N". @return quantas foram renomeadas */
+    int renameRandomSkins() {
+        int n = 0;
+        for (int i = 0; i < wardrobe.size(); i++) {
+            WardrobeItem w = wardrobe.get(i);
+            if (w != null && randomName(w.name)) {
+                w.name = freeSkinName();
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** "Skin N" que ainda não existe no guarda-roupa. */
+    public String freeSkinName() {
+        Set<String> used = new HashSet<>();
+        for (WardrobeItem w : wardrobe) if (w != null && w.name != null) used.add(w.name.toLowerCase());
+        for (int i = 1; ; i++) if (!used.contains("skin " + i)) return "Skin " + i;
     }
 
     /** Apaga das pastas dos perfis os mods que o launcher tinha instalado sozinho (anotados em .peppa-auto.json). */
@@ -388,7 +452,7 @@ public final class Config {
                 String base = abs.getFileName().toString().replaceAll("(?i)\\.png$", "");
                 w.id = base;
                 // arquivos do próprio launcher têm nome sorteado (ex.: 3fa1c2d4): esses ganham um nome simples
-                w.name = base.matches("[0-9a-f]{8}") ? "Skin " + (wardrobe.size() + 1) : base;
+                w.name = randomName(base) ? "Skin " + (wardrobe.size() + 1) : base;
                 w.file = abs.toString();
                 try {
                     w.addedAt = Files.getLastModifiedTime(abs).toMillis();

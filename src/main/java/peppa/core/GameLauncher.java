@@ -71,7 +71,7 @@ public final class GameLauncher {
             if (!Files.isRegularFile(exe)) throw new IOException("Java do perfil não existe: " + exe);
             JavaFinder.JavaInstall j = JavaFinder.inspect(exe)
                     .orElse(new JavaFinder.JavaInstall(exe, -1, "desconhecida", true));
-            if (j.major() != required && !(required >= 17 && j.major() > required)) {
+            if (j.major() != required && !(required >= 16 && j.major() > required)) {
                 pr.log("[aviso] " + p.name + " pede Java " + required + ", mas o perfil está com Java " + j.major());
             }
             return j;
@@ -79,9 +79,11 @@ public final class GameLauncher {
         var found = JavaFinder.pick(JavaFinder.discover(dirs), required);
         if (found.isPresent()) return found.get();
         // Não tem o Java certo no PC: baixa do Adoptium e guarda na pasta do launcher.
-        pr.log("Nenhum Java " + required + " no computador; baixando automaticamente.");
-        Path exe = JavaDownloader.ensure(dirs, installer.downloader(), required, pr);
-        return JavaFinder.inspect(exe).orElseThrow(() -> new IOException("Java " + required + " baixado não abriu: " + exe));
+        // Java 16 (só a 1.17) saiu de linha e o Adoptium nem tem JRE dele: baixa o 17, que roda igual.
+        int download = required == 16 ? 17 : required;
+        pr.log("Nenhum Java " + required + " no computador; baixando o Java " + download + " automaticamente.");
+        Path exe = JavaDownloader.ensure(dirs, installer.downloader(), download, pr);
+        return JavaFinder.inspect(exe).orElseThrow(() -> new IOException("Java " + download + " baixado não abriu: " + exe));
     }
 
     public Launched launch(Profile p, Account a, String versionId, Progress pr, Consumer<String> gameOutput)
