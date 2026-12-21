@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'peppa'
-version = '0.3.18'
+version = '0.3.19'
 
 repositories {
     mavenCentral()
@@ -38,6 +38,35 @@ application {
 test {
     useJUnitPlatform()
 }
+
+// ---------------------------------------------------------------------------
+// Chaves do login Microsoft e do CurseForge: vêm de local.properties (fora do Git) ou da variável PEPPA_MSA_CLIENT_ID / PEPPA_CURSEFORGE_KEY
+// e vão para dentro do launcher, para ninguém precisar digitar.
+// ---------------------------------------------------------------------------
+def localProps = new Properties()
+def localFile = file('local.properties')
+if (localFile.exists()) localFile.withInputStream { localProps.load(it) }
+def bundledMsaId = (System.getenv('PEPPA_MSA_CLIENT_ID') ?: localProps.getProperty('msaClientId', '')).trim()
+def bundledCfKey = (System.getenv('PEPPA_CURSEFORGE_KEY') ?: localProps.getProperty('curseforgeApiKey', '')).trim()
+
+def genRes = layout.buildDirectory.dir('generated/peppaRes')
+tasks.register('bundleKeys') {
+    inputs.property('msa', bundledMsaId)
+    inputs.property('cf', bundledCfKey)
+    outputs.dir(genRes)
+    doLast {
+        def f = genRes.get().file('peppa/bundled.properties').asFile
+        f.parentFile.mkdirs()
+        def p = new Properties()
+        p.setProperty('msaClientId', bundledMsaId)
+        p.setProperty('curseforgeApiKey', bundledCfKey)
+        f.withOutputStream { p.store(it, null) } // store escapa caracteres como $ e : do jeito que o Java lê
+        if (!bundledMsaId) logger.warn('[aviso] sem msaClientId em local.properties: login Microsoft vai pedir o ID')
+        if (!bundledCfKey) logger.warn('[aviso] sem curseforgeApiKey em local.properties: CurseForge vai pedir a chave')
+    }
+}
+sourceSets.main.resources.srcDir(genRes)
+tasks.named('processResources') { dependsOn 'bundleKeys' }
 
 // ---------------------------------------------------------------------------
 // Mod do Peppa (HUD da 1.8.9): projeto separado em mod/ (Java 8, ferramentas da 1.8.9).

@@ -172,6 +172,9 @@ final class SettingsPage implements Page {
         intWhy.setWrapText(true);
         intWhy.getStyleClass().addAll("muted", "small");
         VBox intCard = card(t("settings.integrations"), intWhy, showInt, intBody);
+        // Chaves já embutidas no launcher: ninguém precisa mexer nisso.
+        intCard.setVisible(!peppa.core.Config.keysBundled());
+        intCard.setManaged(!peppa.core.Config.keysBundled());
 
         // --- aparência: tamanho da interface, fundo com imagem e painel escuro, fundo animado
         javafx.scene.control.ComboBox<String> size = new javafx.scene.control.ComboBox<>();

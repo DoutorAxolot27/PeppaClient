@@ -96,12 +96,37 @@ public final class Config {
 
     public String msaClientId() {
         String env = System.getenv("PEPPA_MSA_CLIENT_ID");
-        return env != null && !env.isBlank() ? env.trim() : msaClientId == null ? null : msaClientId.trim();
+        if (env != null && !env.isBlank()) return env.trim();
+        if (msaClientId != null && !msaClientId.isBlank()) return msaClientId.trim();
+        return bundled("msaClientId");
+    }
+
+    /**
+     * Chaves que já vêm dentro do launcher (geradas no build a partir de local.properties, fora do Git):
+     * ninguém precisa digitar nada. As de Configurações → Integrações, se preenchidas, têm preferência.
+     */
+    public static String bundled(String name) {
+        try (var in = Config.class.getResourceAsStream("/peppa/bundled.properties")) {
+            if (in == null) return null;
+            var p = new java.util.Properties();
+            p.load(in);
+            String v = p.getProperty(name, "").trim();
+            return v.isEmpty() ? null : v;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** O launcher já tem todas as chaves: a seção Integrações nem precisa aparecer. */
+    public static boolean keysBundled() {
+        return bundled("msaClientId") != null && bundled("curseforgeApiKey") != null;
     }
 
     public String curseforgeKey() {
         String env = System.getenv("PEPPA_CURSEFORGE_KEY");
-        return env != null && !env.isBlank() ? env.trim() : curseforgeApiKey == null ? null : curseforgeApiKey.trim();
+        if (env != null && !env.isBlank()) return env.trim();
+        if (curseforgeApiKey != null && !curseforgeApiKey.isBlank()) return curseforgeApiKey.trim();
+        return bundled("curseforgeApiKey");
     }
 
     /** Perfis com o mesmo nome (dois modpacks iguais): o segundo vira "Nome (2)". @return quantos mudaram */

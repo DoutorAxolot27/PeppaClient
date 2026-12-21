@@ -678,13 +678,32 @@ public final class ModpackImporter {
         }
         JsonObject fileBody = new JsonObject();
         fileBody.add("fileIds", fileIds);
-        JsonArray fileData = Json.arr(cfPost("mods/files", fileBody, key), "data");
-        JsonObject modBody = new JsonObject();
-        modBody.add("modIds", modIds);
-        modBody.addProperty("filterPcOnly", true);
+        JsonArray fileData;
         Map<Long, JsonObject> mods = new HashMap<>();
-        for (JsonElement el : Json.arr(cfPost("mods", modBody, key), "data")) {
-            mods.put(Json.num(el.getAsJsonObject(), "id", 0), el.getAsJsonObject());
+        try {
+            fileData = Json.arr(cfPost("mods/files", fileBody, key), "data");
+            if (fileData == null) fileData = new JsonArray();
+            JsonObject modBody = new JsonObject();
+            modBody.add("modIds", modIds);
+            modBody.addProperty("filterPcOnly", true);
+            JsonArray modData = Json.arr(cfPost("mods", modBody, key), "data");
+            if (modData != null) {
+                for (JsonElement el : modData) mods.put(Json.num(el.getAsJsonObject(), "id", 0), el.getAsJsonObject());
+            }
+        } catch (IOException e) {
+            // API fora do ar, chave recusada ou arquivos apagados do CurseForge: o modpack entra assim mesmo
+            // e a lista de downloads manuais diz o que falta.
+            pr.log("[aviso] CurseForge: " + e.getMessage() + " — " + files.size() + " arquivo(s) para baixar manualmente.");
+            for (long[] f : files) manual.add(new ManualFile("Projeto " + f[0] + ", arquivo " + f[1],
+                    "https://www.curseforge.com/projects/" + f[0], "mods"));
+            return finish(cfg, p, 0, manual);
+        }
+        // Arquivo que o CurseForge não devolveu (apagado pelo autor): vai para a lista manual.
+        java.util.Set<Long> returned = new java.util.HashSet<>();
+        for (JsonElement el : fileData) returned.add(Json.num(el.getAsJsonObject(), "id", 0));
+        for (long[] f : files) {
+            if (!returned.contains(f[1])) manual.add(new ManualFile("Projeto " + f[0] + ", arquivo " + f[1],
+                    "https://www.curseforge.com/projects/" + f[0], "mods"));
         }
 
         List<Downloader.Task> tasks = new ArrayList<>();

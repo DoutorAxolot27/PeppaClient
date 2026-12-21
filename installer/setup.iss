@@ -41,7 +41,9 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+; Não usa a lista do Windows ("aplicativos usando arquivos"): ela mostrava o Peppa duas vezes e até o
+; navegador. O instalador fecha só o Peppa Client desta pasta, sozinho (ver [Code]).
+CloseApplications=no
 RestartApplications=no
 ShowLanguageDialog=auto
 
@@ -66,3 +68,35 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+{ Fecha o Peppa Client instalado nesta pasta (só ele: nada de navegador nem outro programa).
+  Primeiro pede para fechar normalmente (salva tudo e avisa "offline"); se não fechar em alguns segundos, força.
+  O jogo aberto não é afetado: ele roda em outro programa (java), fora desta pasta. }
+procedure CloseRunningPeppa(Dir: String);
+var
+  Cmd: String;
+  Code: Integer;
+begin
+  Cmd := '$d = ''' + Dir + '\'';' +
+    '$p = Get-Process PeppaClient -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) };' +
+    'if (-not $p) { exit 0 };' +
+    '$p | ForEach-Object { [void]$_.CloseMainWindow() };' +
+    'for ($i = 0; $i -lt 20; $i++) { Start-Sleep -Milliseconds 400; if (-not ($p | Where-Object { -not $_.HasExited })) { exit 0 } };' +
+    '$p | Where-Object { -not $_.HasExited } | Stop-Process -Force';
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + Cmd + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  CloseRunningPeppa(ExpandConstant('{app}'));
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  CloseRunningPeppa(ExpandConstant('{app}'));
+  Result := True;
+end;
