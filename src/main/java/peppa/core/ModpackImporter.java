@@ -69,7 +69,7 @@ public final class ModpackImporter {
 
     private final Dirs dirs;
     private final Downloader downloader;
-    private final HttpClient http = HttpClient.newBuilder()
+    private static final HttpClient http = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build();
 
     public ModpackImporter(Dirs dirs, Downloader downloader) {
@@ -114,7 +114,7 @@ public final class ModpackImporter {
     private static final String TECHNIC_API = "https://api.technicpack.net/";
     /** Número de build do launcher do Technic que a API pede; qualquer valor recente funciona. */
     private static final int TECHNIC_BUILD = 999;
-    private static final String ATL_CDN = "https://download.nodecdn.net/containers/atl/";
+    static final String ATL_CDN = "https://download.nodecdn.net/containers/atl/";
 
     /**
      * Importa pelo link (ou nome) de um modpack do Technic ou do ATLauncher.
@@ -122,6 +122,14 @@ public final class ModpackImporter {
      * https://atlauncher.com/pack/SevTechAges · "SevTech: Ages" · "tekkit".
      */
     public Result importOnline(String input, Config cfg, Progress pr) throws IOException {
+        return importOnline(input, null, null, cfg, pr);
+    }
+
+    /**
+     * @param mc     versão do jogo que a pessoa filtrou (Modrinth e CurseForge têm uma edição por versão), ou null para a mais nova
+     * @param loader loader filtrado, ou null
+     */
+    public Result importOnline(String input, String mc, String loader, Config cfg, Progress pr) throws IOException {
         String s = input == null ? "" : input.trim();
         if (s.isEmpty()) throw new IOException("Cole o link ou o nome do modpack");
         // Se der erro no meio, apaga só a pasta que esta importação criou (nunca uma que já existia).
@@ -132,7 +140,7 @@ public final class ModpackImporter {
             }
         }
         try {
-            return importOnlineInner(s, cfg, pr);
+            return importOnlineInner(s, mc, loader, cfg, pr);
         } catch (IOException | RuntimeException e) {
             if (Files.isDirectory(dirs.instances())) {
                 try (var l = Files.list(dirs.instances())) {
@@ -144,22 +152,22 @@ public final class ModpackImporter {
         }
     }
 
-    private Result importOnlineInner(String s, Config cfg, Progress pr) throws IOException {
+    private Result importOnlineInner(String s, String mc, String loader, Config cfg, Progress pr) throws IOException {
         String lower = s.toLowerCase();
         if (lower.contains("technicpack.net")) return technicOnline(technicSlug(s), cfg, pr);
         if (lower.contains("atlauncher.com")) return atlauncher(atlName(s), cfg, pr);
-        if (lower.contains("modrinth.com")) return modrinthOnline(pathAfter(s, "/modpack/"), cfg, pr);
+        if (lower.contains("modrinth.com")) return modrinthOnline(pathAfter(s, "/modpack/"), mc, loader, cfg, pr);
         if (lower.contains("curseforge.com")) {
             String slug = pathAfter(s, "/modpacks/");
             pr.update(I18n.t("progress.packInfo"), -1);
-            String[] file = new CurseForgeClient(cfg.curseforgeKey()).modpackDownload(slug);
+            String[] file = new CurseForgeClient(cfg.curseforgeKey()).modpackDownload(slug, mc, loader);
             return downloadAndImport(file[1], file[0], cfg, pr);
         }
         // Só o nome: ATLauncher (nomes como "SevTech: Ages"), depois Modrinth (nome exato), depois Technic (slugs como "tekkit").
         JsonObject atl = atlFind(s);
         if (atl != null) return atlauncher(Json.str(atl, "name"), cfg, pr);
         String mr = modrinthFind(s);
-        if (mr != null) return modrinthOnline(mr, cfg, pr);
+        if (mr != null) return modrinthOnline(mr, mc, loader, cfg, pr);
         return technicOnline(s.toLowerCase().replace(' ', '-'), cfg, pr);
     }
 
@@ -178,10 +186,13 @@ public final class ModpackImporter {
     }
 
     /** Modrinth: o .mrpack mais novo do modpack. */
-    private Result modrinthOnline(String slug, Config cfg, Progress pr) throws IOException {
+    private Result modrinthOnline(String slug, String mc, String loader, Config cfg, Progress pr) throws IOException {
         pr.update(I18n.t("progress.packInfo"), -1);
-        var versions = com.google.gson.JsonParser.parseString(
-                getText("https://api.modrinth.com/v2/project/" + urlSafe(slug) + "/version")).getAsJsonArray();
+        List<String> only = new ArrayList<>();
+        if (!PackSearch.blank(mc)) only.add("game_versions=" + java.net.URLEncoder.encode("[\"" + mc + "\"]", StandardCharsets.UTF_8));
+        if (!PackSearch.blank(loader)) only.add("loaders=" + java.net.URLEncoder.encode("[\"" + loader + "\"]", StandardCharsets.UTF_8));
+        var versions = com.google.gson.JsonParser.parseString(getText("https://api.modrinth.com/v2/project/" + urlSafe(slug)
+                + "/version" + (only.isEmpty() ? "" : "?" + String.join("&", only)))).getAsJsonArray();
         for (var v : versions) {
             var files = v.getAsJsonObject().getAsJsonArray("files");
             if (files == null) continue;
@@ -574,11 +585,11 @@ public final class ModpackImporter {
         }
     }
 
-    private JsonObject getJson(String url) throws IOException {
+    static JsonObject getJson(String url) throws IOException {
         return Json.parse(getText(url));
     }
 
-    private String getText(String url) throws IOException {
+    static String getText(String url) throws IOException {
         HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofMinutes(1))
                 .header("Accept", "application/json")
@@ -752,7 +763,7 @@ public final class ModpackImporter {
                 .build();
         try {
             HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
-            if (r.statusCode() == 403) throw new IOException("A API do CurseForge recusou a chave (403). Confira a chave.");
+            if (r.statusCode() == 403) throw new IOException("O CurseForge recusou o acesso do launcher");
             if (r.statusCode() != 200) throw new IOException("API do CurseForge respondeu " + r.statusCode());
             return Json.parse(r.body());
         } catch (InterruptedException e) {

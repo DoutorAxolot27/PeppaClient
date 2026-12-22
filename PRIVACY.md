@@ -9,7 +9,7 @@
 O Peppa Client é feito pela APSO Studio. Esta página explica o que o launcher guarda e manda para fora.
 
 ### No seu computador
-Tudo fica na pasta de dados do launcher (`%APPDATA%\.peppaclient` no Windows): perfis, skins, configurações, logs e os tokens das contas (Microsoft e APSO). **Senhas nunca são guardadas.** Nada disso sai do seu computador, a não ser o que está abaixo.
+Tudo fica na pasta de dados do launcher (`%APPDATA%\.peppaclient` no Windows): perfis, skins, configurações, logs e os tokens das contas (Microsoft e APSO). **Senhas nunca são guardadas.** No Windows, os tokens ficam cifrados (DPAPI): só o seu usuário, neste computador, consegue abrir. Os logs não levam a sessão do jogo, e-mails nem o seu nome de usuário do Windows; o seu nick do Minecraft e o que passa no chat do jogo aparecem. Nada disso sai do seu computador, a não ser o que está abaixo.
 
 ### Perfil APSO (opcional)
 Só se você criar um Perfil APSO (aba Amigos). Ele é o mesmo para os apps da APSO Studio (Peppa Client, APSO Connect, Concord) e fica no [Supabase](https://supabase.com), na região de São Paulo.
@@ -27,7 +27,7 @@ Para apagar a conta e tudo o que está ligado a ela, abra uma issue no [GitHub](
 ### Outros serviços
 - **Microsoft / Xbox / Mojang**: login da conta original, skins e o jogo.
 - **Modrinth e CurseForge**: busca e download de mods, shaders, texturas e mapas.
-- **optifine.net**: lista de versões do OptiFine (o download é feito por você, no site).
+- **optifine.net**: lista de versões e download do OptiFine, quando você liga ele.
 - **GitHub**: aviso de versão nova.
 
 O launcher não tem anúncios nem coleta estatísticas de uso.
@@ -39,7 +39,7 @@ O launcher não tem anúncios nem coleta estatísticas de uso.
 Peppa Client is made by APSO Studio. This page explains what the launcher stores and what it sends out.
 
 ### On your computer
-Everything stays in the launcher data folder (`%APPDATA%\.peppaclient` on Windows): profiles, skins, settings, logs and account tokens (Microsoft and APSO). **Passwords are never stored.** None of it leaves your computer, except for what is listed below.
+Everything stays in the launcher data folder (`%APPDATA%\.peppaclient` on Windows): profiles, skins, settings, logs and account tokens (Microsoft and APSO). **Passwords are never stored.** On Windows, tokens are encrypted (DPAPI): only your user on this computer can open them. Logs leave out the game session, emails and your Windows user name; your Minecraft name and the in-game chat do appear. None of it leaves your computer, except for what is listed below.
 
 ### APSO profile (optional)
 Only if you create an APSO profile (Friends tab). It is shared by APSO Studio apps (Peppa Client, APSO Connect, Concord) and is hosted on [Supabase](https://supabase.com), in the São Paulo region.
@@ -57,7 +57,7 @@ To delete your account and everything tied to it, open an issue on [GitHub](http
 ### Other services
 - **Microsoft / Xbox / Mojang**: original account login, skins and the game.
 - **Modrinth and CurseForge**: searching and downloading mods, shaders, resource packs and maps.
-- **optifine.net**: the list of OptiFine versions (you download the file yourself on the site).
+- **optifine.net**: the list of versions and the OptiFine download, when you turn it on.
 - **GitHub**: new version notice.
 
 The launcher has no ads and does not collect usage statistics.

@@ -249,7 +249,16 @@ final class SkinsPage implements Page {
             e.consume();
         });
 
-        HBox body = new HBox(18, now, wardrobe);
+        // Em janela baixa este cartão rola; antes ele empurrava o menu do topo para fora da tela.
+        ScrollPane nowScroll = new ScrollPane(now);
+        nowScroll.setFitToWidth(true);
+        nowScroll.setFitToHeight(true);
+        nowScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        nowScroll.setMinSize(396, 0);
+        nowScroll.setPrefSize(416, 0);
+        nowScroll.setMaxWidth(436);
+        HBox body = new HBox(18, nowScroll, wardrobe);
+        body.setMinHeight(0);
         VBox.setVgrow(body, Priority.ALWAYS);
         root.getChildren().addAll(app.pageHeader(t("nav.skins"), "red"), body);
         root.setPadding(new Insets(8, 60, 14, 60));
@@ -398,7 +407,7 @@ final class SkinsPage implements Page {
             } catch (Exception e) {
                 PeppaApp.ui(() -> {
                     app.progressDone();
-                    app.alert(t("skins.upload"), t("common.error", e.getMessage()));
+                    app.alert(t("skins.upload"), peppa.core.Friendly.text(e));
                 });
             }
         });
@@ -468,7 +477,7 @@ final class SkinsPage implements Page {
                         .relativize(app.skins.wardrobeFolder(folder)).toString().replace('\\', '/');
                 renderCloset();
             } catch (Exception ex) {
-                app.alert(t("skins.folder.new"), t("common.error", ex.getMessage()));
+                app.alert(t("skins.folder.new"), peppa.core.Friendly.text(ex));
             }
         });
     }
@@ -482,7 +491,7 @@ final class SkinsPage implements Page {
             app.refreshAll();
             renderCloset();
         } catch (Exception e) {
-            app.alert(t("skins.moveTo"), t("common.error", e.getMessage()));
+            app.alert(t("skins.moveTo"), peppa.core.Friendly.text(e));
         }
     }
 
@@ -564,7 +573,7 @@ final class SkinsPage implements Page {
         wear.getStyleClass().add(wearing ? "red" : "btn-fill");
         wear.setDisable(wearing || a == null);
         wear.setMinWidth(Region.USE_PREF_SIZE);
-        if (wearing) wear.setStyle("-fx-opacity: 1; -fx-text-fill: #ff4a7c;");
+        if (wearing) wear.setStyle("-fx-opacity: 1; -fx-text-fill: -red-text;");
         wear.setOnAction(e -> wear(it));
         Button more = new Button("⋯");
         more.setOnAction(e -> itemMenu(it).show(more, Side.BOTTOM, 0, 4));
@@ -871,7 +880,7 @@ final class SkinsPage implements Page {
                 else skipped++;
             }
         } catch (Exception e) {
-            app.alert(t("skins.saveError"), e.getMessage());
+            app.alert(t("skins.saveError"), peppa.core.Friendly.text(e));
         } finally {
             storeFolder = null;
         }
@@ -913,7 +922,7 @@ final class SkinsPage implements Page {
             else if (!quiet) shown();
             return true;
         } catch (Exception e) {
-            if (!quiet) app.alert(t("skins.saveError"), e.getMessage());
+            if (!quiet) app.alert(t("skins.saveError"), peppa.core.Friendly.text(e));
             return false;
         }
     }
@@ -935,7 +944,7 @@ final class SkinsPage implements Page {
             app.status(t("skins.kept"));
             shown();
         } catch (Exception e) {
-            app.alert(t("skins.saveError"), e.getMessage());
+            app.alert(t("skins.saveError"), peppa.core.Friendly.text(e));
         }
     }
 
@@ -970,7 +979,7 @@ final class SkinsPage implements Page {
                     searchStatus.setText(t("skins.copied", n));
                     shown();
                 } catch (Exception e) {
-                    searchStatus.setText(t("skins.saveError") + ": " + e.getMessage());
+                    searchStatus.setText(t("skins.saveError") + ": " + peppa.core.Friendly.text(e));
                 }
             });
         });

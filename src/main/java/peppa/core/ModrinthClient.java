@@ -122,10 +122,13 @@ public final class ModrinthClient {
 
     /** Categorias do Modrinth para um tipo de conteúdo (ex.: "adventure", "optimization", "realistic"). */
     public List<Category> categories(ContentKind kind) throws IOException {
-        List<Category> out = new ArrayList<>();
-        if (!kind.onModrinth()) return out;
+        if (!kind.onModrinth()) return List.of();
         // Para o Modrinth, data packs usam as mesmas categorias dos mods.
-        String type = kind == ContentKind.DATAPACK ? "mod" : kind.modrinthType;
+        return categories(kind == ContentKind.DATAPACK ? "mod" : kind.modrinthType);
+    }
+
+    List<Category> categories(String type) throws IOException {
+        List<Category> out = new ArrayList<>();
         for (JsonElement el : JsonParser.parseString(get("tag/category")).getAsJsonArray()) {
             JsonObject c = el.getAsJsonObject();
             if (!type.equals(Json.str(c, "project_type"))) continue;

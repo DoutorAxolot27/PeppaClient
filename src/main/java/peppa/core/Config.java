@@ -90,6 +90,7 @@ public final class Config {
     /** ID do app no Azure (Entra) para o login Microsoft. Também aceita a variável PEPPA_MSA_CLIENT_ID. */
     public String msaClientId;
     /** Chave da API oficial do CurseForge (console.curseforge.com). Também aceita PEPPA_CURSEFORGE_KEY. */
+    @com.google.gson.annotations.JsonAdapter(Secrets.Field.class)
     public String curseforgeApiKey;
     /** Conta APSO conectada (só os tokens; a senha nunca fica salva). */
     public ApsoCloud.Session apso;
@@ -200,11 +201,46 @@ public final class Config {
         return Boolean.FALSE.equals(welcomeDone);
     }
 
+    /** O config.json estava danificado e foi trocado por uma cópia (ou por um novo, se não havia cópia boa). */
+    public transient boolean recovered;
+    /** Aparência: "dark" (ou vazio), "light" ou "system" (acompanha o Windows). */
+    public String theme;
+
+    /** @return null se o arquivo estiver vazio ou danificado */
+    private static Config parse(Path f) throws IOException {
+        try {
+            return Json.GSON.fromJson(Files.readString(f), Config.class);
+        } catch (com.google.gson.JsonParseException | java.nio.charset.MalformedInputException e) {
+            return null;
+        }
+    }
+
+    /**
+     * config.json estragado (PC desligou no meio, disco cheio): antes o launcher nem abria. Guarda o arquivo ruim
+     * ao lado, para dar para olhar depois, e volta para a cópia boa mais nova de backups/.
+     */
+    private static Config restoreBackup(Dirs dirs) throws IOException {
+        Files.move(dirs.config(), dirs.root.resolve("config-danificado.json"), StandardCopyOption.REPLACE_EXISTING);
+        Config found = null;
+        Path dir = dirs.root.resolve("backups");
+        if (Files.isDirectory(dir)) {
+            List<Path> all;
+            try (Stream<Path> s = Files.list(dir)) {
+                all = s.filter(f -> f.getFileName().toString().matches("config-.*\\.json"))
+                        .sorted(java.util.Comparator.reverseOrder()).toList();
+            }
+            for (Path f : all) if ((found = parse(f)) != null) break;
+        }
+        if (found == null) found = new Config();
+        found.recovered = true;
+        return found;
+    }
+
     public static Config load(Dirs dirs) throws IOException {
         Config c;
         if (Files.exists(dirs.config())) {
-            c = Json.GSON.fromJson(Files.readString(dirs.config()), Config.class);
-            if (c == null) c = new Config();
+            c = parse(dirs.config());
+            if (c == null) c = restoreBackup(dirs);
             if (c.welcomeDone == null) c.welcomeDone = true; // já usava o launcher antes desta tela existir
         } else {
             c = new Config();
@@ -224,7 +260,7 @@ public final class Config {
         if (c.recoverOrphans(dirs) > 0) changed = true;
         if (c.renameRandomSkins() > 0) changed = true;
         if (c.renameDuplicateProfiles() > 0) changed = true;
-        if (changed) c.save(dirs);
+        if (changed || c.recovered) c.save(dirs);
         return c;
     }
 

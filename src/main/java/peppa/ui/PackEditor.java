@@ -336,7 +336,7 @@ final class PackEditor {
             packHint.setText(k == ContentKind.WORLD ? t("editor.worldsHint") : t("editor.folderHint", k.folder + "/"));
             results.setAll(List.copyOf(results)); // redesenha "Adicionar" / "No pack"
         } catch (Exception e) {
-            status.setText(t("common.error", e.getMessage()));
+            status.setText(peppa.core.Friendly.text(e));
         }
     }
 
@@ -415,11 +415,11 @@ final class PackEditor {
                 });
             } catch (ModpackCreator.BlockedException e) {
                 Platform.runLater(() -> {
-                    status.setText(e.getMessage());
+                    status.setText(peppa.core.Friendly.text(e));
                     showLink(t("editor.openDownloadPage"), e.link);
                 });
             } catch (Exception e) {
-                Platform.runLater(() -> status.setText(t("common.error", e.getMessage())));
+                Platform.runLater(() -> status.setText(peppa.core.Friendly.text(e)));
                 log.accept("Editor de modpack: " + e.getMessage());
             } finally {
                 busy = false;
@@ -447,7 +447,7 @@ final class PackEditor {
             reload();
             status.setText(t("editor.removed", e.title));
         } catch (Exception ex) {
-            status.setText(t("common.error", ex.getMessage()));
+            status.setText(peppa.core.Friendly.text(ex));
         }
     }
 
@@ -485,7 +485,7 @@ final class PackEditor {
                 creator.addLocal(profile, f.toPath(), k);
                 n++;
             } catch (Exception e) {
-                status.setText(t("common.error", f.getName() + ": " + e.getMessage()));
+                status.setText(f.getName() + ": " + peppa.core.Friendly.text(e));
             }
         }
         reload();
@@ -498,7 +498,7 @@ final class PackEditor {
             reload();
             status.setText(t("editor.included", e.title));
         } catch (Exception ex) {
-            status.setText(t("common.error", ex.getMessage()));
+            status.setText(peppa.core.Friendly.text(ex));
         }
     }
 
@@ -527,7 +527,7 @@ final class PackEditor {
             try {
                 job.run();
             } catch (Exception e) {
-                Platform.runLater(() -> status.setText(t("common.error", e.getMessage())));
+                Platform.runLater(() -> status.setText(peppa.core.Friendly.text(e)));
                 log.accept("Editor de modpack: " + e.getMessage());
             }
         }, "peppa-pack-editor");
@@ -562,7 +562,7 @@ final class PackEditor {
         row.maxWidthProperty().bind(lv.widthProperty().subtract(36));
     }
 
-    private static String compact(long n) {
+    static String compact(long n) {
         if (n >= 1_000_000) return String.format("%.1f M", n / 1_000_000.0);
         if (n >= 1_000) return String.format("%.0f k", n / 1_000.0);
         return String.valueOf(n);

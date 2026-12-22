@@ -27,7 +27,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Skins:** front and back preview, use your own `.png` or copy any player's skin by name.
 - **NewZ:** Peppa Client releases and Minecraft news, plus an update notice when a new version is out.
 - **Wardrobe:** keep as many skins as you want (your own `.png` or copied from a player) and wear one with a click.
-- **Modpack editor with Modrinth and CurseForge** (CurseForge needs your API key in config → Integrações).
+- **Modpack editor with Modrinth and CurseForge**.
 - **Base versions** in plain vanilla: 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 and the latest release, with **automatic Java download** when the right one is missing.
 - **3D character** with a pose of its own for each account (drag to turn it).
 - **6 languages:** Português, English, Español, Русский, 日本語 and 中文 (Settings → Language).
@@ -41,7 +41,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Peppa mod for 1.8.9 (Forge):** in-game HUD in the Peppa colors (FPS, CPS, ping, potions, armor with durability, keystrokes). Right Shift opens the editor to drag items and turn them on or off. Create the **Peppa PvP 1.8.9** profile from the version menu, or turn on **Peppa mod** in any Forge 1.8.9 profile. Display only, nothing that gives an advantage. The mod source is in `mod/` (`.\gradlew.bat buildMod` builds it and puts it inside the launcher).
 - **Modpack editor:** the list on the right follows the tab (mods, shaders, resource packs, data packs, maps), files dropped in those folders join the modpack, and worlds can be included in the `.mrpack`.
 - **Faster wardrobe** with 100+ skins: thumbnails load in the background and cards are reused.
-- **OptiFine on every version:** an OptiFine switch under the version on the home screen (vanilla in any version, plus Forge 1.8.9/1.12.2). OptiFine does not allow automatic downloads, so the launcher opens the official page for the exact file, notices it arriving in your Downloads folder and starts the game. Settings → OptiFine imports many versions at once.
+- **OptiFine on every version:** an OptiFine switch under the version on the home screen (vanilla in any version, plus Forge 1.8.9/1.12.2). The launcher downloads the right file from the official site by itself, once per version. OptiFine is not bundled, because its license does not allow redistribution.
 - **Same servers, textures and OptiFine settings in every version** (modpacks keep their own).
 - **Theme follows what you open:** Friends and Skins are Peppa (red), Modpacks, Settings, modpacks and modded versions are George (blue), and NewZ shows a half-and-half pig. Website link in the footer and in Settings ([apso.emgngroup.com](https://apso.emgngroup.com)).
 - **Welcome screen on first launch:** type your APSO profile e-mail and password right there (with "forgot my password" and "create profile"), or continue as a guest and pick your nick, or just close it to look around (everything that does not need a profile still works).
@@ -50,7 +50,9 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Grows with big screens:** the whole interface scales up with the window (or pick 100%–200% in Settings → Appearance).
 - **Your own background image**, with a dark panel in front you can adjust. **Adjust** lets you drag the image and zoom (mouse wheel) to frame it the way you like.
 - **Log tools:** open the log in its own window (also automatically when the game starts), copy it, open the logs folder.
-- **Integrations keys stay hidden** behind a Show button; they are saved only on your PC.
+- **Your logins are protected**: account tokens are encrypted by Windows on your PC, and logs leave out the game session, emails and your Windows user name.
+- **Errors in plain language**: what happened and what to do, with buttons to try again and open the log.
+- **Dark, light or same-as-Windows theme** (Settings → Appearance).
 - **APSO profile** (Friends tab): one profile for Peppa Client, APSO Connect and Concord. Friends by username, friend requests, online status per app, "forgot my password", and email links that log you in automatically. Runs on Supabase; see [PRIVACY.md](PRIVACY.md). Link your original Minecraft account to get your Minecraft name with a ✓ (Mojang confirms it; your token never leaves your PC).
 - **Logos:** base versions use Peppa's red pig, modpacks and other profiles use George's blue pig. Click a modpack's logo to open the icon window (like Prism's): your images in a grid, search, add, remove and open the icons folder.
 
@@ -89,12 +91,14 @@ Produces `dist\windows\PeppaClient_<version>_x64-setup.exe` (needs [Inno Setup 6
 
 ### Microsoft login (original accounts)
 
+The released version is ready to use: click **Entrar com Microsoft** (Sign in with Microsoft), open the link and type the code. The steps below are only for people building from source.
+
 1. In portal.azure.com → **App registrations** → **New registration**, choose *Personal Microsoft accounts only*.
 2. Under **Authentication**, enable **Allow public client flows**.
-3. Copy the **Application (client) ID** into **Ajustes** (Settings) → **ID do app Microsoft**, or run `--set msaClientId ID`.
+3. Copy the **Application (client) ID** into `local.properties` as `msaClientId=ID` before building (the file stays out of Git), or run `--set msaClientId ID`.
 4. Request Minecraft API access for the app from Mojang: https://aka.ms/mce-reviewappid. Until it is approved, login stops at the Minecraft step with a 403 error, and the launcher says so.
 
-Then click **Entrar com Microsoft** (Sign in with Microsoft), open the link and type the code. Tokens are stored in `config.json` and refreshed automatically before each game. The token is never written to logs.
+Tokens are stored in `config.json`, encrypted by Windows (DPAPI), and refreshed automatically before each game. The token is never written to logs.
 
 ### Modpacks (George Mode → Modpacks tab)
 
@@ -103,12 +107,12 @@ Click **Importar modpack** (Import modpack) or drag the file onto the tab. Each 
 | Format | Detected by | What happens |
 | --- | --- | --- |
 | Modrinth (`.mrpack`) | `modrinth.index.json` | downloads every mod and checks its SHA-1; copies `overrides/` and `client-overrides/` |
-| CurseForge (`.zip`) | `manifest.json` | downloads the mods using your API key (Settings). Without a key, or for mods whose authors block third-party downloads, writes a list to `DOWNLOADS-MANUAIS.txt` |
+| CurseForge (`.zip`) | `manifest.json` | downloads the mods. For mods whose authors block third-party downloads, writes a list to `DOWNLOADS-MANUAIS.txt` |
 | Prism / MultiMC (`.zip`) | `instance.cfg` + `mmc-pack.json` | copies the `.minecraft` folder and reads the version and loader |
 | Technic (`.zip`) | `bin/modpack.jar` or `bin/version.json` | copies the files and reads the Minecraft and Forge version |
 | Plain zip | none of the above | asks which profile defines the version; a zip of only `.jar` files goes into `mods/` |
 
-**Import modpack** also takes a link (`modrinth.com/modpack/...`, `curseforge.com/minecraft/modpacks/...` (needs your API key), `technicpack.net/modpack/...`, `atlauncher.com/pack/...`) or just the pack name. Technic packs (direct zip or Solder) and ATLauncher packs are downloaded with their mods, configs and loader. ATLauncher mods that only allow a browser download go to `DOWNLOADS-MANUAIS.txt`.
+**Import modpack** also takes a link (`modrinth.com/modpack/...`, `curseforge.com/minecraft/modpacks/...`, `technicpack.net/modpack/...`, `atlauncher.com/pack/...`) or just the pack name. Technic packs (direct zip or Solder) and ATLauncher packs are downloaded with their mods, configs and loader. ATLauncher mods that only allow a browser download go to `DOWNLOADS-MANUAIS.txt`.
 
 #### Create your own modpack
 
@@ -200,7 +204,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Skins:** frente e costas, usar um `.png` seu ou copiar a skin de qualquer jogador pelo nome.
 - **NewZ:** versões do Peppa Client e notícias do Minecraft, com aviso quando sai versão nova.
 - **Guarda-roupa:** guarde quantas skins quiser (um `.png` seu ou copiada de um jogador) e vista com um clique.
-- **Editor de modpack com Modrinth e CurseForge** (o CurseForge precisa da sua chave da API em config → Integrações).
+- **Editor de modpack com Modrinth e CurseForge**.
 - **Versões base** em vanilla puro: 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.20.1, 1.21.1 e a mais recente, com **download automático do Java** quando falta o certo.
 - **Personagem em 3D** com uma pose própria para cada conta (arraste para girar).
 - **6 idiomas:** Português, English, Español, Русский, 日本語 e 中文 (Configurações → Idioma).
@@ -214,7 +218,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Mod do Peppa para a 1.8.9 (Forge):** HUD no jogo com as cores do Peppa (FPS, CPS, ping, poções, armadura com durabilidade, keystrokes). Shift direito abre o editor para arrastar e ligar/desligar cada item. Crie o perfil **Peppa PvP 1.8.9** no menu de versões, ou ligue **Mod do Peppa** em qualquer perfil Forge 1.8.9. Só mostra informação, nada que dê vantagem. O código do mod fica em `mod/` (`.\gradlew.bat buildMod` compila e coloca dentro do launcher).
 - **Editor de modpack:** a lista da direita acompanha a aba (mods, shaders, texturas, data packs, mapas), arquivos colocados nessas pastas entram no modpack, e mundos podem ir junto no `.mrpack`.
 - **Guarda-roupa mais rápido** com 100+ skins: miniaturas carregam em segundo plano e os cards são reaproveitados.
-- **OptiFine em todas as versões:** botão OptiFine embaixo da versão, na tela inicial (vanilla em qualquer versão, e Forge 1.8.9/1.12.2). O OptiFine não permite download automático, então o launcher abre a página oficial do arquivo certo, percebe ele chegando na pasta Downloads e abre o jogo. Configurações → OptiFine importa várias versões de uma vez.
+- **OptiFine em todas as versões:** botão OptiFine embaixo da versão, na tela inicial (vanilla em qualquer versão, e Forge 1.8.9/1.12.2). O launcher baixa sozinho o arquivo certo do site oficial, uma vez por versão. O OptiFine não vem dentro do launcher porque a licença dele não permite redistribuir.
 - **Mesmos servidores, texturas e configurações do OptiFine em todas as versões** (modpacks ficam com os deles).
 - **O tema acompanha o que você abre:** Amigos e Skins são da Peppa (vermelho); Modpacks, Configurações, modpacks e versões com mods são do George (azul); e o NewZ mostra o porco meio a meio. Link do site no rodapé e nas Configurações ([apso.emgngroup.com](https://apso.emgngroup.com)).
 - **Boas-vindas na primeira vez:** e-mail e senha do Perfil APSO ali mesmo (com "esqueci minha senha" e "criar perfil"), ou continuar como convidado e escolher o nick, ou só fechar para dar uma olhada (tudo o que não precisa de perfil continua funcionando).
@@ -223,7 +227,9 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Cresce em tela grande:** a interface inteira aumenta junto com a janela (ou escolha de 100% a 200% em Configurações → Aparência).
 - **Fundo com imagem sua**, com um painel escuro na frente que você ajusta. Em **Ajustar** você arrasta a imagem e dá zoom (roda do mouse) para deixar do seu jeito.
 - **Log:** abrir em janela (também sozinho quando o jogo abre), copiar e abrir a pasta de logs.
-- **Chaves das Integrações escondidas** atrás do botão Mostrar; ficam salvas só no seu PC.
+- **Logins protegidos**: os tokens das contas são cifrados pelo Windows no seu PC, e os logs não levam a sessão do jogo, e-mails nem o seu nome de usuário do Windows.
+- **Erros em português claro**: o que aconteceu e o que fazer, com botões para tentar de novo e abrir o log.
+- **Tema escuro, claro ou igual ao do Windows** (Configurações → Aparência).
 - **Perfil APSO** (aba Amigos): um perfil só para o Peppa Client, o APSO Connect e o Concord. Amigos pelo apelido, pedidos de amizade, status online por app, "esqueci minha senha" e links do e-mail que já entram sozinhos. Usa o Supabase; veja [PRIVACY.md](PRIVACY.md). Vincule a conta original do Minecraft para ter o seu nick com ✓ (a Mojang confirma; o token nunca sai do seu PC).
 - **Logos:** versões base com o porco vermelho da Peppa, modpacks e outros perfis com o porco azul do George. Clique na logo de um modpack para abrir a janela de ícones (como a do Prism): suas imagens em grade, pesquisa, adicionar, remover e abrir a pasta de ícones.
 
@@ -262,12 +268,14 @@ Gera `dist\windows\PeppaClient_<versão>_x64-setup.exe` (precisa do [Inno Setup 
 
 ### Login Microsoft (contas originais)
 
+A versão publicada já vem pronta: clique em **Entrar com Microsoft**, abra o link e digite o código. Os passos abaixo são só para quem compila o código.
+
 1. Em portal.azure.com → **App registrations** → **New registration**: escolha *Personal Microsoft accounts only*.
 2. Em **Authentication**, ligue **Allow public client flows**.
-3. Copie o **Application (client) ID** e cole em **Ajustes → ID do app Microsoft** (ou use `--set msaClientId ID`).
+3. Copie o **Application (client) ID** e coloque no `local.properties` como `msaClientId=ID` antes de compilar (o arquivo fica fora do Git), ou use `--set msaClientId ID`.
 4. Peça à Mojang a liberação do app para a API do Minecraft: https://aka.ms/mce-reviewappid. Até a liberação, o login para no passo do Minecraft com erro 403, e o launcher avisa isso.
 
-Depois clique em **Entrar com Microsoft**, abra o link, digite o código e pronto. Os tokens ficam no `config.json` e são renovados sozinhos antes de cada partida. O token nunca é gravado nos logs.
+Os tokens ficam no `config.json`, cifrados pelo Windows (DPAPI), e são renovados sozinhos antes de cada partida. O token nunca é gravado nos logs.
 
 ### Modpacks (George Mode → aba Modpacks)
 
@@ -276,12 +284,12 @@ Clique em **Importar modpack** ou arraste o arquivo para a aba. Cada modpack vir
 | Formato | Como é reconhecido | O que acontece |
 | --- | --- | --- |
 | Modrinth (`.mrpack`) | `modrinth.index.json` | baixa cada mod e confere o SHA-1; copia `overrides/` e `client-overrides/` |
-| CurseForge (`.zip`) | `manifest.json` | com a chave da API (Ajustes), baixa os mods. Sem a chave, ou para mods bloqueados pelo autor, gera a lista em `DOWNLOADS-MANUAIS.txt` |
+| CurseForge (`.zip`) | `manifest.json` | baixa os mods. Para mods bloqueados pelo autor, gera a lista em `DOWNLOADS-MANUAIS.txt` |
 | Prism / MultiMC (`.zip`) | `instance.cfg` + `mmc-pack.json` | copia a pasta `.minecraft` e lê versão e loader |
 | Technic (`.zip`) | `bin/modpack.jar` ou `bin/version.json` | copia os arquivos e lê a versão do Minecraft e do Forge |
 | Zip simples | nenhum dos acima | pergunta qual perfil define a versão; zip só com `.jar` vai para `mods/` |
 
-**Importar modpack** também aceita link (`modrinth.com/modpack/...`, `curseforge.com/minecraft/modpacks/...` (precisa da chave da API), `technicpack.net/modpack/...`, `atlauncher.com/pack/...`) ou só o nome do pack. Packs do Technic (zip direto ou Solder) e do ATLauncher são baixados com mods, configs e loader. Mods do ATLauncher que só deixam baixar pelo navegador vão para `DOWNLOADS-MANUAIS.txt`.
+**Importar modpack** também aceita link (`modrinth.com/modpack/...`, `curseforge.com/minecraft/modpacks/...`, `technicpack.net/modpack/...`, `atlauncher.com/pack/...`) ou só o nome do pack. Packs do Technic (zip direto ou Solder) e do ATLauncher são baixados com mods, configs e loader. Mods do ATLauncher que só deixam baixar pelo navegador vão para `DOWNLOADS-MANUAIS.txt`.
 
 #### Criar meu modpack
 

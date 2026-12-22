@@ -18,6 +18,9 @@
     -green: #35e07a;
     -text: #f5eeff;
     -muted: #b29cc6;
+    -error: #ff6a90;
+    -warn: #ffb35a;
+    -red-text: #ff4a7c;
     -fx-font-family: "Segoe UI", "Calibri", sans-serif;
     -fx-font-size: 14px;
     -fx-background-color: -bg;

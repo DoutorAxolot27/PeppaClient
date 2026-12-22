@@ -125,6 +125,11 @@ class OptiFineTest {
         assertEquals("https://optifine.net/adloadx?f=OptiFine_1.21.1_HD_U_J1.jar", OptiFine.findFileLink(html, "1.21.1"));
         assertEquals("https://optifine.net/adloadx?f=OptiFine_1.8.9_HD_U_M5.jar", OptiFine.findFileLink(html, "1.8.9"));
         assertNull(OptiFine.findFileLink(html, "1.14.4"));
+        assertEquals("https://optifine.net/adloadx?f=OptiFine_1.8.0_HD_U_I3.jar",
+                OptiFine.findFileLink("adloadx?f=preview_OptiFine_1.8_HD_U_X1.jar adloadx?f=OptiFine_1.8.9_HD_U_M5.jar adloadx?f=OptiFine_1.8.0_HD_U_I3.jar", "1.8"));
+        assertEquals("https://optifine.net/downloadx?f=OptiFine_1.8.9_HD_U_M5.jar&x=2158f6",
+                OptiFine.findDirectLink("<a href='downloadx?f=OptiFine_1.8.9_HD_U_M5.jar&x=2158f6' onclick='onDownload()'>"));
+        assertNull(OptiFine.findDirectLink("<html>manutenção</html>"));
     }
 
     @Test

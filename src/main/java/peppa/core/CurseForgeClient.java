@@ -34,7 +34,7 @@ public final class CurseForgeClient {
 
     public CurseForgeClient(String key) {
         if (key == null || key.isBlank()) {
-            throw new IllegalStateException("Coloque a chave da API do CurseForge em config → Integrações.");
+            throw new IllegalStateException("Esta cópia do launcher veio sem a chave do CurseForge. Baixe a versão oficial no GitHub.");
         }
         this.key = key.trim();
     }
@@ -82,25 +82,70 @@ public final class CurseForgeClient {
             JsonObject m = el.getAsJsonObject();
             JsonArray authors = Json.arr(m, "authors");
             String author = authors == null || authors.isEmpty() ? "?" : Json.str(authors.get(0).getAsJsonObject(), "name");
-            JsonObject logo = Json.obj(m, "logo");
             out.add(new ModpackCreator.Hit(ModpackCreator.CURSEFORGE, "cf:" + Json.num(m, "id", 0), Json.str(m, "name"),
-                    Json.str(m, "summary"), logo == null ? null : Json.str(logo, "thumbnailUrl"),
+                    Json.str(m, "summary"), logo(m),
                     Json.num(m, "downloadCount", 0), author));
         }
         return out;
     }
 
+    static final int MODPACKS = 4471;
+
+    /** A miniatura vem vazia em alguns projetos: aí usa a imagem original. */
+    private static String logo(JsonObject mod) {
+        JsonObject logo = Json.obj(mod, "logo");
+        if (logo == null) return null;
+        String small = Json.str(logo, "thumbnailUrl");
+        return small == null || small.isBlank() ? Json.str(logo, "url") : small;
+    }
+
+    PackSearch.Page searchPacks(PackSearch.Query q) throws IOException {
+        StringBuilder url = new StringBuilder("mods/search?gameId=" + MINECRAFT + "&classId=" + MODPACKS + "&pageSize=" + PackSearch.PAGE
+                + "&index=" + q.offset() + "&sortField=" + sortField(q.sort()) + "&sortOrder=desc");
+        if (!PackSearch.blank(q.text())) url.append("&searchFilter=").append(enc(q.text().trim()));
+        if (!PackSearch.blank(q.mc())) url.append("&gameVersion=").append(enc(q.mc()));
+        int type = loaderType(q.loader());
+        if (type > 0) url.append("&modLoaderType=").append(type);
+        if (!PackSearch.blank(q.category())) url.append("&categoryId=").append(enc(q.category()));
+        JsonObject r = get(url.toString());
+        JsonArray data = Json.arr(r, "data");
+        List<PackSearch.Found> out = new ArrayList<>();
+        for (JsonElement el : data) {
+            JsonObject m = el.getAsJsonObject();
+            java.util.Set<String> versions = new java.util.LinkedHashSet<>();
+            java.util.Set<String> loaders = new java.util.LinkedHashSet<>();
+            JsonArray files = Json.arr(m, "latestFilesIndexes");
+            if (files != null) for (JsonElement f : files) {
+                JsonObject o = f.getAsJsonObject();
+                if (Json.str(o, "gameVersion") != null) versions.add(Json.str(o, "gameVersion"));
+                for (String l : PackSearch.LOADERS) if (loaderType(l) == Json.num(o, "modLoader", 0)) loaders.add(l);
+            }
+            JsonArray authors = Json.arr(m, "authors");
+            out.add(new PackSearch.Found(Json.str(m, "name"), Json.str(m, "summary"), logo(m),
+                    "https://www.curseforge.com/minecraft/modpacks/" + Json.str(m, "slug"),
+                    authors == null || authors.isEmpty() ? null : Json.str(authors.get(0).getAsJsonObject(), "name"),
+                    Json.num(m, "downloadCount", 0), PackSearch.newest(versions, q.mc()), List.copyOf(loaders)));
+        }
+        int next = q.offset() + data.size();
+        // a API não deixa passar do item 10.000
+        long total = Math.min(Json.num(Json.obj(r, "pagination"), "totalCount", 0), 10_000 - PackSearch.PAGE);
+        return new PackSearch.Page(out, next, !data.isEmpty() && next < total);
+    }
+
     public CfMod mod(long id) throws IOException {
         JsonObject m = Json.obj(get("mods/" + id), "data");
-        JsonObject logo = Json.obj(m, "logo");
-        return new CfMod(id, Json.str(m, "name"), logo == null ? null : Json.str(logo, "thumbnailUrl"),
+        return new CfMod(id, Json.str(m, "name"), logo(m),
                 Json.str(Json.obj(m, "links"), "websiteUrl"), Json.num(m, "classId", MODS));
     }
 
     /** Categorias do CurseForge para um tipo de conteúdo (name = id numérico em texto). */
     public List<ModrinthClient.Category> categories(ContentKind kind) throws IOException {
+        return categories(kind.curseforgeClass);
+    }
+
+    List<ModrinthClient.Category> categories(int classId) throws IOException {
         List<ModrinthClient.Category> out = new ArrayList<>();
-        for (JsonElement el : Json.arr(get("categories?gameId=" + MINECRAFT + "&classId=" + kind.curseforgeClass), "data")) {
+        for (JsonElement el : Json.arr(get("categories?gameId=" + MINECRAFT + "&classId=" + classId), "data")) {
             JsonObject c = el.getAsJsonObject();
             if (c.has("isClass") && c.get("isClass").getAsBoolean()) continue;
             String name = Json.str(c, "name");
@@ -171,14 +216,26 @@ public final class CurseForgeClient {
     }
 
     /** Arquivo principal de um modpack pelo slug do site (curseforge.com/minecraft/modpacks/&lt;slug&gt;): {nome, link}. */
-    public String[] modpackDownload(String slug) throws IOException {
+    public String[] modpackDownload(String slug, String mc, String loader) throws IOException {
         JsonObject r = get("mods/search?gameId=" + MINECRAFT + "&classId=4471&slug="
                 + URLEncoder.encode(slug, StandardCharsets.UTF_8));
         JsonArray data = r.getAsJsonArray("data");
         if (data == null || data.isEmpty()) throw new IOException("Modpack não encontrado no CurseForge: " + slug);
         JsonObject mod = data.get(0).getAsJsonObject();
         long id = Json.num(mod, "id", 0), fileId = Json.num(mod, "mainFileId", 0);
-        JsonObject f = get("mods/" + id + "/files/" + fileId).getAsJsonObject("data");
+        JsonObject f = null;
+        if (!PackSearch.blank(mc) || !PackSearch.blank(loader)) {
+            int type = loaderType(loader);
+            for (JsonElement el : Json.arr(get("mods/" + id + "/files?pageSize=20" + (PackSearch.blank(mc) ? "" : "&gameVersion=" + enc(mc))
+                    + (type > 0 ? "&modLoaderType=" + type : "")), "data")) {
+                JsonObject o = el.getAsJsonObject();
+                if (o.has("isServerPack") && o.get("isServerPack").getAsBoolean()) continue;
+                f = o;
+                break;
+            }
+            if (f == null) throw new IOException("Esse modpack não tem arquivo para a versão escolhida no filtro.");
+        }
+        if (f == null) f = get("mods/" + id + "/files/" + fileId).getAsJsonObject("data");
         String url = Json.str(f, "downloadUrl");
         if (url == null) {
             throw new IOException("O autor de \"" + Json.str(mod, "name") + "\" só deixa baixar pelo site do CurseForge. "
@@ -194,7 +251,7 @@ public final class CurseForgeClient {
         try {
             HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (r.statusCode() == 403 || r.statusCode() == 401) {
-                throw new IOException("O CurseForge recusou a chave da API. Confira em config → Integrações.");
+                throw new IOException("O CurseForge recusou o acesso do launcher. Atualize o Peppa Client e tente de novo.");
             }
             if (r.statusCode() == 404) throw new IOException("Não encontrado no CurseForge.");
             if (r.statusCode() != 200) throw new IOException("CurseForge respondeu " + r.statusCode());

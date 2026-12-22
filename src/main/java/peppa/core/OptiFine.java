@@ -21,8 +21,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * OptiFine em qualquer versão. O site do OptiFine não permite baixar automaticamente, então o usuário
- * baixa o .jar uma vez por versão e o launcher guarda em optifine/.
+ * OptiFine em qualquer versão. O launcher baixa o .jar do site oficial uma vez por versão e guarda em optifine/
+ * (se o site falhar, a pessoa ainda pode baixar lá ou escolher o arquivo).
  * <ul>
  *   <li>Vanilla: vira a versão "1.20.1-OptiFine_HD_U_I6" (o "Patcher" do próprio OptiFine monta a biblioteca
  *   a partir do jar do jogo, e o jogo abre pelo LaunchWrapper com o OptiFineTweaker) — igual ao HMCL e ao Prism;</li>
@@ -45,13 +45,20 @@ public final class OptiFine {
         }
     }
 
-    /** Falta o .jar do OptiFine para essa versão do jogo: a tela pede para o usuário baixar e escolher. */
+    /** Não há OptiFine para jogar nessa versão: a tela explica e oferece jogar sem ele. */
     public static final class MissingException extends IOException {
         public final String mc;
+        /** false: o site não tem OptiFine para essa versão; true: tem (ou não deu para saber), mas não baixou. */
+        public final boolean exists;
 
         public MissingException(String mc) {
-            super("Falta o OptiFine para a " + mc + ".");
+            this(mc, true, null);
+        }
+
+        MissingException(String mc, boolean exists, Throwable cause) {
+            super("Falta o OptiFine para a " + mc + ".", cause);
             this.mc = mc;
+            this.exists = exists;
         }
     }
 
@@ -61,36 +68,63 @@ public final class OptiFine {
         return dirs.root.resolve("optifine");
     }
 
-    /** Página oficial de downloads (o usuário baixa lá; não dá para baixar sozinho). */
+    /** Página oficial de downloads. */
     public static String downloadPage() {
         return "https://optifine.net/downloads";
     }
 
     /**
-     * Página oficial do arquivo mais novo do OptiFine para essa versão do jogo (lida da lista de downloads
-     * do site). O download em si fica com o usuário, na página do site, como o autor do OptiFine exige.
-     * @return link da página do arquivo, ou null se o site não tiver OptiFine para essa versão
+     * Baixa do site oficial o OptiFine mais novo (sem ser de teste) dessa versão do jogo e guarda em optifine/.
+     * Cada pessoa baixa a própria cópia: a licença do OptiFine não deixa colocar o arquivo dentro do launcher.
+     * @throws MissingException se não existe para essa versão, ou se o site não respondeu como esperado
      */
-    public static String filePage(String mc) throws IOException {
-        java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
-                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-                .connectTimeout(java.time.Duration.ofSeconds(15)).build();
-        java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(downloadPage()))
-                .timeout(java.time.Duration.ofSeconds(20)).header("User-Agent", Downloader.USER_AGENT).GET().build();
-        String html;
+    public static Jar download(Dirs dirs, String mc, Downloader dl, Progress pr) throws IOException {
+        pr.update(I18n.t("optifine.searching", mc), -1);
+        Path tmp = null;
         try {
-            html = http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString()).body();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("interrompido", e);
+            String page = findFileLink(dl.fetchString(downloadPage()), mc);
+            if (page == null) throw new MissingException(mc, false, null);
+            String link = findDirectLink(dl.fetchString(page));
+            if (link == null) throw new IOException("a página do OptiFine mudou: " + page);
+            pr.update(I18n.t("optifine.downloading", mc), -1);
+            tmp = dir(dirs).resolve("baixando").resolve(page.substring(page.indexOf("?f=") + 3));
+            Files.deleteIfExists(tmp);
+            dl.download(new Downloader.Task(link, tmp, null, 0));
+            Jar j = inspect(tmp); // confere que veio mesmo o OptiFine, e não uma página de erro
+            if (!j.mc().equals(mc)) throw new IOException("veio o OptiFine da " + j.mc());
+            Jar done = importJar(dirs, tmp);
+            pr.log(done.label() + " baixado de optifine.net");
+            return done;
+        } catch (MissingException e) {
+            throw e;
+        } catch (IOException e) {
+            pr.log("OptiFine da " + mc + ": " + e);
+            throw new MissingException(mc, true, e);
+        } finally {
+            if (tmp != null) {
+                Files.deleteIfExists(tmp);
+                Files.deleteIfExists(tmp.resolveSibling(tmp.getFileName() + ".part"));
+                Files.deleteIfExists(tmp.getParent());
+            }
         }
-        return findFileLink(html, mc);
     }
 
-    /** O primeiro link da versão na lista é o mais novo. "1.21.1_" não confunde com "1.21.11_". */
+    /** Página do arquivo mais novo no site, ou null se não existe OptiFine para essa versão. */
+    public static String filePage(String mc) throws IOException {
+        return findFileLink(new Downloader().fetchString(downloadPage()), mc);
+    }
+
+    /** O primeiro link da versão na lista é o mais novo. "1.21.1_" não confunde com "1.21.11_"; a 1.8 lá é "1.8.0". */
     static String findFileLink(String html, String mc) {
-        Matcher m = Pattern.compile("adloadx\\?f=(OptiFine_" + Pattern.quote(mc) + "_HD_U_[A-Za-z0-9_]+\\.jar)").matcher(html);
+        String v = Pattern.quote(mc) + (mc.matches("\\d+\\.\\d+") ? "(?:\\.0)?" : "");
+        Matcher m = Pattern.compile("adloadx\\?f=(OptiFine_" + v + "_HD_U_[A-Za-z0-9_]+\\.jar)").matcher(html);
         return m.find() ? "https://optifine.net/adloadx?f=" + m.group(1) : null;
+    }
+
+    /** O link do botão Download na página do arquivo. */
+    static String findDirectLink(String html) {
+        Matcher m = Pattern.compile("downloadx\\?f=OptiFine_[A-Za-z0-9_.]+\\.jar&(?:amp;)?x=[A-Za-z0-9]+").matcher(html);
+        return m.find() ? "https://optifine.net/" + m.group().replace("&amp;", "&") : null;
     }
 
     /** Pasta Downloads do usuário (para onde o navegador baixa). */
@@ -144,18 +178,23 @@ public final class OptiFine {
                 throw new IOException(jar.getFileName() + " não é um arquivo do OptiFine.");
             }
             Matcher m = NAME.matcher(jar.getFileName().toString());
-            if (m.find()) return new Jar(jar, m.group(1), m.group(2).toUpperCase().replace("PRE", "pre"));
+            if (m.find()) return new Jar(jar, mcVersion(m.group(1)), m.group(2).toUpperCase().replace("PRE", "pre"));
             ZipEntry ch = z.getEntry("changelog.txt");
             if (ch != null) {
                 try (InputStream in = z.getInputStream(ch)) {
                     String head = new String(in.readNBytes(400), StandardCharsets.UTF_8);
                     m = NAME.matcher(head);
-                    if (m.find()) return new Jar(jar, m.group(1), m.group(2));
+                    if (m.find()) return new Jar(jar, mcVersion(m.group(1)), m.group(2));
                 }
             }
         }
         throw new IOException("Não deu para descobrir a versão do OptiFine em " + jar.getFileName()
                 + ". Use o arquivo com o nome original (ex.: OptiFine_1.20.1_HD_U_I6.jar).");
+    }
+
+    /** O OptiFine chama a 1.8 de "1.8.0"; no jogo ela é só "1.8". */
+    private static String mcVersion(String s) {
+        return s.matches("1\\.\\d+\\.0") ? s.substring(0, s.length() - 2) : s;
     }
 
     /** Guarda uma cópia em optifine/ com o nome padrão. */

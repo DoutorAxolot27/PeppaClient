@@ -48,8 +48,12 @@ public final class GameInstaller {
         resolver.ensureVanillaJson(mc);
         installFiles(mc, pr);
         boolean optifine = p.optifine && OptiFine.supports(p);
-        // OptiFine ligado: precisa do .jar dessa versão (o usuário baixa no site oficial)
-        OptiFine.Jar of = optifine ? OptiFine.find(dirs, mc).orElseThrow(() -> new OptiFine.MissingException(mc)) : null;
+        // OptiFine ligado: usa o que já está guardado ou baixa do site oficial (uma vez por versão)
+        OptiFine.Jar of = null;
+        if (optifine) {
+            var have = OptiFine.find(dirs, mc);
+            of = have.isPresent() ? have.get() : OptiFine.download(dirs, mc, downloader, pr);
+        }
         if (!p.hasLoader()) {
             if (of == null) return mc;
             Path vanillaJar = dirs.version(mc).resolve(mc + ".jar");

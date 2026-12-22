@@ -2,9 +2,11 @@ package peppa.ui;
 
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
+import com.sun.jna.platform.win32.Advapi32Util;
 import com.sun.jna.platform.win32.Kernel32;
 import com.sun.jna.platform.win32.User32;
 import com.sun.jna.platform.win32.WinDef.HWND;
+import com.sun.jna.platform.win32.WinReg;
 import com.sun.jna.ptr.IntByReference;
 import com.sun.jna.win32.StdCallLibrary;
 import javafx.application.Platform;
@@ -32,24 +34,44 @@ final class WinTitleBar {
      * Toda janela que o launcher abrir daqui em diante (avisos, perguntas, login Microsoft, conta offline,
      * janelas próprias) ganha a barra na cor do launcher quando aparece.
      */
-    private static boolean allHooked;
+    private static boolean allHooked, light;
+    private static int bg = 0x27162a, text = 0xf2eaf4;
 
-    static void applyToAllWindows(int rgbBackground, int rgbText) {
+    /** Cores do tema (as mesmas do -bg e do -text no CSS); as janelas já abertas mudam na hora. */
+    static void setLight(boolean on) {
+        light = on;
+        bg = on ? 0xf6f0fa : 0x27162a;
+        text = on ? 0x2a1730 : 0xf2eaf4;
+        if (allHooked) for (Window w : Window.getWindows()) if (w instanceof Stage st && st.isShowing()) apply(st);
+    }
+
+    /** O Windows está no tema claro para aplicativos? (na dúvida, escuro) */
+    static boolean systemLight() {
+        if (!isWindows()) return false;
+        try {
+            return Advapi32Util.registryGetIntValue(WinReg.HKEY_CURRENT_USER,
+                    "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme") == 1;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    static void applyToAllWindows() {
         if (!isWindows() || allHooked) return;
         allHooked = true;
-        for (Window w : Window.getWindows()) hook(w, rgbBackground, rgbText);
+        for (Window w : Window.getWindows()) hook(w);
         Window.getWindows().addListener((ListChangeListener<Window>) c -> {
-            while (c.next()) for (Window w : c.getAddedSubList()) hook(w, rgbBackground, rgbText);
+            while (c.next()) for (Window w : c.getAddedSubList()) hook(w);
         });
     }
 
     private static final String HOOKED = "peppa.titlebar";
 
-    private static void hook(Window w, int bg, int text) {
+    private static void hook(Window w) {
         if (!(w instanceof Stage st) || w.getProperties().containsKey(HOOKED)) return;
         w.getProperties().put(HOOKED, true);
-        w.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> apply(st, bg, text));
-        if (w.isShowing()) apply(st, bg, text);
+        w.addEventHandler(WindowEvent.WINDOW_SHOWN, e -> apply(st));
+        if (w.isShowing()) apply(st);
     }
 
     private static boolean isWindows() {
@@ -57,19 +79,19 @@ final class WinTitleBar {
     }
 
     /** Chame logo depois de stage.show() (e de novo se a janela for reaberta). */
-    static void apply(Stage stage, int rgbBackground, int rgbText) {
+    static void apply(Stage stage) {
         if (!isWindows()) return;
-        paint(stage, rgbBackground, rgbText);
+        paint(stage);
         // O JavaFX às vezes só termina de criar a janela nativa um instante depois: confere de novo.
-        Platform.runLater(() -> paint(stage, rgbBackground, rgbText));
+        Platform.runLater(() -> paint(stage));
     }
 
-    private static void paint(Stage stage, int bg, int text) {
+    private static void paint(Stage stage) {
         try {
             HWND hwnd = find(stage.getTitle() == null ? "" : stage.getTitle());
             if (hwnd == null) return; // ainda não existe na tela: o segundo paint (runLater) tenta de novo
             Dwm dwm = Dwm.INSTANCE;
-            int a = dwm.DwmSetWindowAttribute(hwnd, DARK_MODE, new IntByReference(1), 4);
+            int a = dwm.DwmSetWindowAttribute(hwnd, DARK_MODE, new IntByReference(light ? 0 : 1), 4);
             int b = dwm.DwmSetWindowAttribute(hwnd, CAPTION_COLOR, new IntByReference(colorref(bg)), 4);
             dwm.DwmSetWindowAttribute(hwnd, BORDER_COLOR, new IntByReference(colorref(bg)), 4);
             dwm.DwmSetWindowAttribute(hwnd, TEXT_COLOR, new IntByReference(colorref(text)), 4);

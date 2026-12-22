@@ -117,7 +117,7 @@ final class ApsoPanel {
     private String displayName() {
         ApsoCloud.Session s = session();
         if (s == null) return "";
-        String name = s.username == null ? s.email : s.username;
+        String name = s.username == null ? peppa.core.Privacy.maskEmail(s.email) : s.username;
         return name + (me != null && me.mcVerified() ? "  ✓" : "");
     }
 
@@ -132,7 +132,7 @@ final class ApsoPanel {
             Label warn = new Label(t("apso.renamed", me.renamedFrom(), me.username()));
             warn.setWrapText(true);
             warn.getStyleClass().add("small");
-            warn.setStyle("-fx-text-fill: #ffb35a;");
+            warn.setStyle("-fx-text-fill: -warn;");
             linkBox.getChildren().add(warn);
         }
         if (me.mcVerified()) return;
@@ -208,7 +208,7 @@ final class ApsoPanel {
             status.setText(t("apso.err.session"));
             return;
         }
-        status.setText(e.getMessage());
+        status.setText(peppa.core.Friendly.text(e));
     }
 
     private void show(List<ApsoCloud.Friend> all) {
@@ -400,7 +400,7 @@ final class ApsoPanel {
             else if (!pass.getText().equals(pass2.getText())) err = t("apso.err.mismatch");
             if (err != null) {
                 hint.setText(err);
-                hint.setStyle("-fx-text-fill: #ff6a90;");
+                hint.setStyle("-fx-text-fill: -error;");
                 ev.consume();
             }
         });
@@ -422,7 +422,7 @@ final class ApsoPanel {
                     }
                 });
             } catch (Exception e) {
-                PeppaApp.ui(() -> status.setText(e.getMessage()));
+                PeppaApp.ui(() -> status.setText(peppa.core.Friendly.text(e)));
             }
         });
     }
@@ -458,7 +458,7 @@ final class ApsoPanel {
                 ApsoCloud.Session s = app.cloud.signIn(em, pw);
                 PeppaApp.ui(() -> loggedIn(s));
             } catch (Exception e) {
-                PeppaApp.ui(() -> status.setText(e.getMessage()));
+                PeppaApp.ui(() -> status.setText(peppa.core.Friendly.text(e)));
             }
         });
     }
@@ -484,7 +484,7 @@ final class ApsoPanel {
                 app.cloud.recover(em);
                 PeppaApp.ui(() -> status.setText(t("apso.forgot.sent", em)));
             } catch (Exception e) {
-                PeppaApp.ui(() -> status.setText(e.getMessage()));
+                PeppaApp.ui(() -> status.setText(peppa.core.Friendly.text(e)));
             }
         });
     }
@@ -504,7 +504,7 @@ final class ApsoPanel {
                     app.stage.toFront();
                 });
             } catch (Exception e) {
-                PeppaApp.ui(() -> status.setText(e.getMessage()));
+                PeppaApp.ui(() -> status.setText(peppa.core.Friendly.text(e)));
             }
         });
     }
@@ -525,7 +525,7 @@ final class ApsoPanel {
                     : !pass.getText().equals(pass2.getText()) ? t("apso.err.mismatch") : null;
             if (err != null) {
                 hint.setText(err);
-                hint.setStyle("-fx-text-fill: #ff6a90;");
+                hint.setStyle("-fx-text-fill: -error;");
                 ev.consume();
             }
         });
@@ -542,7 +542,7 @@ final class ApsoPanel {
                     status.setText(t("apso.newPassword.done"));
                 });
             } catch (Exception e) {
-                PeppaApp.ui(() -> status.setText(e.getMessage()));
+                PeppaApp.ui(() -> status.setText(peppa.core.Friendly.text(e)));
             }
         });
     }
@@ -551,7 +551,7 @@ final class ApsoPanel {
         app.cfg.apso = s;
         app.save();
         render();
-        status.setText(t("apso.welcome", s.username == null ? s.email : s.username));
+        status.setText(t("apso.welcome", s.username == null ? peppa.core.Privacy.maskEmail(s.email) : s.username));
         app.apsoHeartbeatNow();
         load();
     }

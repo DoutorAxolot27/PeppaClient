@@ -129,8 +129,9 @@ public final class PeppaApp extends Application {
 
     /** Barra de título do Windows na cor do launcher (o -bg do tema), em vez da faixa branca. */
     private void paintTitleBar() {
-        WinTitleBar.apply(stage, 0x27162a, 0xf2eaf4);
-        WinTitleBar.applyToAllWindows(0x27162a, 0xf2eaf4);
+        WinTitleBar.setLight(light());
+        WinTitleBar.apply(stage);
+        WinTitleBar.applyToAllWindows();
     }
 
     @Override
@@ -157,7 +158,22 @@ public final class PeppaApp extends Application {
             stage.toFront();
             stage.requestFocus();
         }));
+        try {
+            startUi(stage);
+        } catch (Exception | LinkageError e) {
+            // Antes a janela não abria e ninguém sabia por quê.
+            logError("Abrir o launcher", e);
+            Alert a = new Alert(Alert.AlertType.ERROR, peppa.core.Friendly.text(e) + "\n\n" + peppa.core.Privacy.path(errorLog()));
+            a.setHeaderText(t("err.startup.title"));
+            a.showAndWait();
+            Platform.exit();
+            System.exit(1);
+        }
+    }
+
+    private void startUi(Stage stage) throws IOException {
         cfg = Config.load(dirs);
+        catchUnexpected();
         installer = new GameInstaller(dirs);
         launcher = new GameLauncher(dirs, installer);
         importer = new ModpackImporter(dirs, installer.downloader());
@@ -198,7 +214,7 @@ public final class PeppaApp extends Application {
         uiScale = new UiScale(appRoot);
         uiScale.getStyleClass().add("app");
         scene = new Scene(uiScale, 1280, 780);
-        scene.getStylesheets().add(css());
+        scene.getStylesheets().addAll(css());
         scene.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ESCAPE) show("home");
         });
@@ -213,15 +229,24 @@ public final class PeppaApp extends Application {
         applyScale();
         show("home");
         log(AppInfo.NAME + " " + AppInfo.VERSION + " · dados em " + dirs.root);
+        background("peppa-privacy", () -> peppa.core.Privacy.scrubOldFiles(dirs));
         javas.forEach(j -> log("Java encontrado: " + j));
         // Fechou a janela principal = fecha o launcher de vez. Sem isso, uma janela que travou podia deixar o
         // programa rodando escondido, segurando a trava ("o Peppa Client já está aberto"). O jogo, se estiver
         // aberto, continua: ele é outro processo.
         stage.setOnCloseRequest(e -> shutdown());
+        // Tema "do sistema": se o Windows mudou enquanto isso, acompanha quando a janela volta para a frente.
+        boolean[] was = {light()};
+        stage.focusedProperty().addListener((o, a, focused) -> {
+            if (!focused || !"system".equals(cfg.theme) || light() == was[0]) return;
+            was[0] = light();
+            applyTheme();
+        });
         if (cfg.needsWelcome()) appRoot.getChildren().add(welcomeScreen());
         stage.show();
         paintTitleBar();
         checkUpdate();
+        if (cfg.recovered) alert(t("err.config.title"), t("err.config.text"));
     }
 
     /**
@@ -276,7 +301,7 @@ public final class PeppaApp extends Application {
         VBox form = new VBox(8, email, pass, login);
         form.setMaxWidth(340);
         Label error = centered("", "small");
-        error.setStyle("-fx-text-fill: #ff6a90;");
+        error.setStyle("-fx-text-fill: -error;");
         error.setManaged(false);
 
         Hyperlink forgot = new Hyperlink(t("apso.forgot"));
@@ -311,7 +336,7 @@ public final class PeppaApp extends Application {
             }
             login.setDisable(true);
             error.setManaged(true);
-            error.setStyle("-fx-text-fill: #c9b8e0;");
+            error.setStyle("-fx-text-fill: -muted;");
             error.setText(t("apso.loggingIn"));
             background("peppa-welcome-login", () -> {
                 try {
@@ -325,8 +350,8 @@ public final class PeppaApp extends Application {
                 } catch (Exception ex) {
                     ui(() -> {
                         login.setDisable(false);
-                        error.setStyle("-fx-text-fill: #ff6a90;");
-                        error.setText(ex.getMessage());
+                        error.setStyle("-fx-text-fill: -error;");
+                        error.setText(peppa.core.Friendly.text(ex));
                     });
                 }
             });
@@ -360,7 +385,7 @@ public final class PeppaApp extends Application {
         VBox form = new VBox(8, nick, save);
         form.setMaxWidth(340);
         Label error = centered("", "small");
-        error.setStyle("-fx-text-fill: #ff6a90;");
+        error.setStyle("-fx-text-fill: -error;");
         error.setManaged(false);
         Hyperlink original = new Hyperlink(t("welcome.nick.original"));
         Button later = new Button(t("welcome.nick.later"));
@@ -422,8 +447,33 @@ public final class PeppaApp extends Application {
         killer.start();
     }
 
-    String css() {
-        return getClass().getResource("/peppa/ui/theme.css").toExternalForm();
+    /** Folhas de estilo do tema atual: a base escura e, no claro, as trocas de cor por cima. */
+    List<String> css() {
+        String base = getClass().getResource("/peppa/ui/theme.css").toExternalForm();
+        return light() ? List.of(base, getClass().getResource("/peppa/ui/theme-light.css").toExternalForm()) : List.of(base);
+    }
+
+    private boolean light() {
+        return "light".equals(cfg.theme) || ("system".equals(cfg.theme) && WinTitleBar.systemLight());
+    }
+
+    void setTheme(String theme) {
+        cfg.theme = "dark".equals(theme) ? null : theme;
+        save();
+        applyTheme();
+    }
+
+    /** Troca as cores de tudo que está aberto, sem remontar a interface. */
+    void applyTheme() {
+        List<String> css = css();
+        String base = css.get(0);
+        for (javafx.stage.Window w : javafx.stage.Window.getWindows()) {
+            if (w.getScene() == null) continue;
+            if (w.getScene().getStylesheets().contains(base)) w.getScene().getStylesheets().setAll(css);
+            if (w.getScene().getRoot() instanceof javafx.scene.control.DialogPane d && d.getStylesheets().contains(base)) d.getStylesheets().setAll(css);
+        }
+        WinTitleBar.setLight(light());
+        applyBackground();
     }
 
     // ================================================================= topo e rodapé
@@ -602,7 +652,7 @@ public final class PeppaApp extends Application {
             fresh.start(stage);
             fresh.show("config");
         } catch (IOException e) {
-            alert(t("common.error.title"), e.getMessage());
+            alert(t("common.error.title"), peppa.core.Friendly.text(e));
         }
     }
 
@@ -787,7 +837,7 @@ public final class PeppaApp extends Application {
             bgImage.setPlacement(cfg.bgX == null ? 0.5 : cfg.bgX, cfg.bgY == null ? 0.5 : cfg.bgY,
                     cfg.bgZoom == null ? 1 : cfg.bgZoom);
             double a = cfg.backgroundDim() / 100.0;
-            bgDim.setStyle(String.format(java.util.Locale.ROOT, "-fx-background-color: rgba(18,8,22,%.2f);", a));
+            bgDim.setStyle(String.format(java.util.Locale.ROOT, "-fx-background-color: rgba(%s,%.2f);", light() ? "246,240,250" : "18,8,22", a));
         }
         // com imagem, o fundo roxo liso sai da frente
         for (javafx.scene.Node n : List.of(appRoot, appRoot.getChildren().get(2))) {
@@ -889,7 +939,7 @@ public final class PeppaApp extends Application {
             save();
             applyBackground();
         } catch (IOException e) {
-            alert(t("common.error.title"), e.getMessage());
+            alert(t("common.error.title"), peppa.core.Friendly.text(e));
         }
     }
 
@@ -935,14 +985,13 @@ public final class PeppaApp extends Application {
         BorderPane pane = new BorderPane(area, null, null, bar, null);
         pane.getStyleClass().add("app");
         Scene sc = new Scene(pane, 900, 520);
-        sc.getStylesheets().add(css());
+        sc.getStylesheets().addAll(css());
         logWindow = new Stage();
         logWindow.initOwner(stage);
         logWindow.setTitle(AppInfo.NAME + " · " + t("settings.log"));
         logWindow.getIcons().setAll(stage.getIcons());
         logWindow.setScene(sc);
         logWindow.show();
-        WinTitleBar.apply(logWindow, 0x27162a, 0xf2eaf4);
     }
 
     void copyLog() {
@@ -982,11 +1031,15 @@ public final class PeppaApp extends Application {
         return running != null && running.process().isAlive();
     }
 
+    /** O jogo que a pessoa mandou encerrar: ele sai com código de erro, mas não é um problema. */
+    private volatile GameLauncher.Launched stopped;
+
     /** Fecha o jogo à força, depois de avisar o risco. */
     void stopGame() {
         GameLauncher.Launched l = running;
         if (l == null || !l.process().isAlive()) return;
         if (!confirm(t("play.stop.title"), t("play.stop.text"))) return;
+        stopped = l;
         l.process().descendants().forEach(ProcessHandle::destroyForcibly);
         l.process().destroyForcibly();
         status(t("play.stopped"));
@@ -1020,8 +1073,10 @@ public final class PeppaApp extends Application {
                 cfg.refreshIfMicrosoft(a, dirs, pr);
                 String id = installer.ensureInstalled(p, pr);
                 AtomicBoolean warned = new AtomicBoolean();
+                peppa.core.CrashReason crash = new peppa.core.CrashReason();
                 GameLauncher.Launched l = launcher.launch(p, a, id, joinServer, pr, line -> {
                     log(line);
+                    crash.accept(line);
                     if (GameLauncher.isModLoadingError(line) && !warned.getAndSet(true)) {
                         status(t("play.modError"));
                     }
@@ -1034,34 +1089,50 @@ public final class PeppaApp extends Application {
                     refreshAll(); // JOGAR vira ENCERRAR
                     if (Boolean.TRUE.equals(cfg.logOnLaunch)) openLogWindow();
                 });
-                l.process().onExit().thenAccept(proc -> ui(() -> {
-                    running = null;
-                    status(t("play.closed", String.valueOf(proc.exitValue()), l.log().getFileName().toString()));
-                    setBusy(false);
-                }));
-            } catch (OptiFine.MissingException e) {
-                // OptiFine ligado, mas o .jar dessa versão ainda não foi importado
-                ui(() -> {
-                    progressDone();
-                    setBusy(false);
-                    askOptiFine(e.mc, joinServer, p);
+                l.process().onExit().thenAcceptAsync(proc -> {
+                    try {
+                        l.outputDone().get(3, java.util.concurrent.TimeUnit.SECONDS); // as últimas linhas dizem o motivo
+                    } catch (Exception ignored) {
+                    }
+                    ui(() -> {
+                        boolean forced = l == stopped;
+                        running = null;
+                        setBusy(false);
+                        if (proc.exitValue() == 0 || forced) {
+                            if (!forced) status(t("play.closedOk"));
+                            return;
+                        }
+                        String why = crash.text(proc.exitValue());
+                        status(t("crash.title"));
+                        problem(t("crash.title"), why, l.log(), null);
+                    });
                 });
-            } catch (Exception e) {
-                log("ERRO: " + e.getMessage());
+            } catch (OptiFine.MissingException e) {
+                // OptiFine ligado, mas não existe para essa versão ou o site não deixou baixar
                 ui(() -> {
-                    status(t("common.error", e.getMessage()));
                     progressDone();
                     setBusy(false);
+                    askOptiFine(e, joinServer, p);
+                });
+            } catch (Throwable e) { // Error também: senão o botão JOGAR ficava travado para sempre
+                logError("Abrir o jogo", e);
+                ui(() -> {
+                    String why = peppa.core.Friendly.text(e);
+                    progressDone();
+                    setBusy(false);
+                    status(why);
+                    problem(t("err.play.title"), why, errorLog(), () -> play(joinServer, p));
                 });
             }
         });
     }
 
     /**
-     * Falta o OptiFine da versão: abre o site oficial para baixar e pede o arquivo.
+     * O OptiFine não baixou sozinho: dá para baixar pelo navegador ou escolher o arquivo.
      * Também dá para jogar sem OptiFine desta vez (ou desligar).
      */
-    private void askOptiFine(String mc, String joinServer, Profile p) {
+    private void askOptiFine(OptiFine.MissingException miss, String joinServer, Profile p) {
+        String mc = miss.mc;
         // Já está na pasta Downloads (baixado antes)? Usa direto, sem perguntar nada.
         var already = OptiFine.findDownloaded(OptiFine.downloadsFolder(), mc);
         if (already.isPresent()) {
@@ -1071,11 +1142,13 @@ public final class PeppaApp extends Application {
         ButtonType download = new ButtonType(t("optifine.download"));
         ButtonType choose = new ButtonType(t("optifine.choose"));
         ButtonType without = new ButtonType(t("optifine.playWithout"));
-        Alert a = new Alert(Alert.AlertType.INFORMATION, t("optifine.missing.text", mc), download, choose, without, ButtonType.CANCEL);
+        Alert a = miss.exists
+                ? new Alert(Alert.AlertType.INFORMATION, t("optifine.missing.text", mc), download, choose, without, ButtonType.CANCEL)
+                : new Alert(Alert.AlertType.INFORMATION, t("optifine.unavailable", mc), without, ButtonType.CANCEL);
         a.setTitle("OptiFine");
         a.setHeaderText(t("optifine.missing.header", mc));
         style(a);
-        ((Button) a.getDialogPane().lookupButton(download)).setDefaultButton(true);
+        ((Button) a.getDialogPane().lookupButton(miss.exists ? download : without)).setDefaultButton(true);
         var r = a.showAndWait();
         if (r.isEmpty() || r.get() == ButtonType.CANCEL) return;
         if (r.get() == download) {
@@ -1111,7 +1184,7 @@ public final class PeppaApp extends Application {
             status(t("optifine.imported", j.label()));
             play(joinServer, p);
         } catch (Exception e) {
-            alert("OptiFine", t("common.error", e.getMessage()));
+            alert("OptiFine", peppa.core.Friendly.text(e));
         }
     }
 
@@ -1216,7 +1289,7 @@ public final class PeppaApp extends Application {
         Label msg = new Label(t("msa.requesting"));
         msg.setWrapText(true);
         Label code = new Label("");
-        code.setStyle("-fx-font-family: Consolas; -fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: #9466ff;");
+        code.setStyle("-fx-font-family: Consolas; -fx-font-size: 34px; -fx-font-weight: bold; -fx-text-fill: -purple-hi;");
         Button open = new Button(t("msa.openBrowser"));
         Button copy = new Button(t("msa.copyCode"));
         Button cancel = new Button(t("common.cancel"));
@@ -1232,7 +1305,7 @@ public final class PeppaApp extends Application {
         box.setPrefWidth(460);
         box.getStyleClass().add("app");
         Scene s = new Scene(box);
-        s.getStylesheets().add(css());
+        s.getStylesheets().addAll(css());
         dlg.setScene(s);
         dlg.show();
 
@@ -1261,7 +1334,7 @@ public final class PeppaApp extends Application {
                 log("Login Microsoft: " + e.getMessage());
                 ui(() -> {
                     progressDone();
-                    msg.setText(t("msa.failed", e.getMessage()));
+                    msg.setText(t("msa.failed", peppa.core.Friendly.text(e)));
                     code.setText("");
                 });
             }
@@ -1327,7 +1400,7 @@ public final class PeppaApp extends Application {
                 base = r.get();
             }
         } catch (IOException e) {
-            alert(t("pack.invalid.title"), t("pack.invalid.text", e.getMessage()));
+            alert(t("pack.invalid.title"), t("pack.invalid.text", peppa.core.Friendly.text(e)));
             return;
         }
         setBusy(true);
@@ -1342,12 +1415,14 @@ public final class PeppaApp extends Application {
                     status(t("pack.imported", r.profile().name, r.source().label));
                     if (!r.manual().isEmpty()) showManual(r);
                 });
-            } catch (Exception e) {
-                log("ERRO ao importar: " + e.getMessage());
+            } catch (Throwable e) {
+                logError("Importar modpack", e);
                 ui(() -> {
-                    status(t("pack.importError", e.getMessage()));
+                    String why = peppa.core.Friendly.text(e);
                     progressDone();
                     setBusy(false);
+                    status(why);
+                    problem(t("err.import.title"), why, errorLog(), () -> importModpack(file));
                 });
             }
         });
@@ -1365,7 +1440,15 @@ public final class PeppaApp extends Application {
         field.setPromptText(t("pack.link.prompt"));
         field.setPrefColumnCount(46);
         HBox logos = new HBox(14);
-        for (String id : new String[]{"modrinth", "curseforge", "technic", "atlauncher", "prism"}) logos.getChildren().add(iconView(id, 22));
+        for (ModpackImporter.Source s : ModpackImporter.Source.values()) {
+            Button b = sourceButton(s, 22);
+            b.setText(null);
+            b.setOnAction(e -> {
+                d.setResult("\u0000" + s.id);
+                d.close();
+            });
+            logos.getChildren().add(b);
+        }
         Button file = new Button(t("pack.chooseFile"));
         file.setOnAction(e -> {
             d.setResult("\u0000file");
@@ -1387,12 +1470,45 @@ public final class PeppaApp extends Application {
             chooseModpack();
             return;
         }
-        String link = r.get().trim();
+        if (r.get().startsWith("\u0000")) {
+            openSource(ModpackImporter.Source.of(r.get().substring(1)));
+            return;
+        }
+        importFrom(r.get().trim(), null, null);
+    }
+
+    /** Botão com a logo de onde vem o modpack: abre a lista do site, ou a escolha do arquivo (Prism e zip). */
+    Button sourceButton(ModpackImporter.Source s, double size) {
+        Button b = new Button(s.label, iconView(s.id, size));
+        b.getStyleClass().add("kind-tab");
+        b.setGraphicTextGap(8);
+        b.setTooltip(new Tooltip(online(s) ? t("pack.browse.title", s.label) : t("pack.chooseFile")));
+        b.setOnAction(e -> openSource(s));
+        return b;
+    }
+
+    private static boolean online(ModpackImporter.Source s) {
+        return s != ModpackImporter.Source.PRISM && s != ModpackImporter.Source.ZIP;
+    }
+
+    void openSource(ModpackImporter.Source s) {
+        if (busy) return;
+        if (!online(s)) {
+            chooseModpack();
+            return;
+        }
+        PackBrowser.Choice c = new PackBrowser(this, s).choose();
+        if (c != null) importFrom(c.link(), c.mc(), c.loader());
+    }
+
+    /** Baixa e importa pelo link ou nome; com versão/loader, a edição do modpack feita para eles. */
+    void importFrom(String link, String mc, String loader) {
+        if (busy) return;
         setBusy(true);
         Progress pr = progress();
         background("peppa-import-link", () -> {
             try {
-                ModpackImporter.Result res = importer.importOnline(link, cfg, pr);
+                ModpackImporter.Result res = importer.importOnline(link, mc, loader, cfg, pr);
                 ui(() -> {
                     progressDone();
                     setBusy(false);
@@ -1400,12 +1516,14 @@ public final class PeppaApp extends Application {
                     refreshAll();
                     if (!res.manual().isEmpty()) showManual(res);
                 });
-            } catch (Exception e) {
-                log("ERRO ao importar: " + e.getMessage());
+            } catch (Throwable e) {
+                logError("Importar modpack", e);
                 ui(() -> {
-                    status(t("pack.importError", e.getMessage()));
+                    String why = peppa.core.Friendly.text(e);
                     progressDone();
                     setBusy(false);
+                    status(why);
+                    problem(t("err.import.title"), why, errorLog(), () -> importFrom(link, mc, loader));
                 });
             }
         });
@@ -1440,7 +1558,7 @@ public final class PeppaApp extends Application {
                 status(t("pack.created", p.name));
                 editPack(p);
             } catch (IOException e) {
-                alert(t("pack.createError"), e.getMessage());
+                alert(t("pack.createError"), peppa.core.Friendly.text(e));
             }
         });
     }
@@ -1651,7 +1769,8 @@ public final class PeppaApp extends Application {
     private final StringBuilder pendingLog = new StringBuilder();
     private boolean logFlushScheduled;
 
-    void log(String line) {
+    void log(String text) {
+        String line = peppa.core.Privacy.clean(text);
         synchronized (pendingLog) {
             if (pendingLog.length() < 400_000) pendingLog.append(line).append('\n');
             if (logFlushScheduled) return;
@@ -1689,6 +1808,67 @@ public final class PeppaApp extends Application {
         }
     }
 
+    Path errorLog() {
+        return dirs.logs().resolve("launcher-erros.log");
+    }
+
+    /** O detalhe técnico vai para o log e para logs/launcher-erros.log; a tela mostra só a explicação. */
+    void logError(String where, Throwable e) {
+        java.io.StringWriter w = new java.io.StringWriter();
+        e.printStackTrace(new java.io.PrintWriter(w));
+        log("ERRO (" + where + "): " + e);
+        try {
+            Files.createDirectories(dirs.logs());
+            Path f = errorLog();
+            boolean big = Files.exists(f) && Files.size(f) > 500_000;
+            String text = "=== " + java.time.LocalDateTime.now() + " · " + AppInfo.VERSION + " · " + where + "\n" + w + "\n";
+            Files.writeString(f, peppa.core.Privacy.clean(text), java.nio.file.StandardOpenOption.CREATE,
+                    big ? java.nio.file.StandardOpenOption.TRUNCATE_EXISTING : java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException ignored) {
+            // disco cheio ou sem permissão: já está no log da tela
+        }
+    }
+
+    /** Aviso com o que aconteceu, o que fazer e botões: tentar de novo (se der) e abrir o log. */
+    void problem(String title, String why, Path log, Runnable retry) {
+        ButtonType again = new ButtonType(t("err.retry"), ButtonBar.ButtonData.OK_DONE);
+        ButtonType open = new ButtonType(t("err.openLog"), ButtonBar.ButtonData.LEFT);
+        ButtonType close = new ButtonType(t("common.close"), ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert a = new Alert(Alert.AlertType.WARNING, why, open, close);
+        if (retry != null) a.getButtonTypes().add(again);
+        style(a);
+        a.setTitle(title);
+        a.setHeaderText(title);
+        a.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        a.getDialogPane().setPrefWidth(520);
+        a.setOnHidden(e -> {
+            if (a.getResult() == open) openFile(log);
+            else if (a.getResult() == again && retry != null) ui(retry);
+        });
+        a.show(); // sem travar: pode ser chamado de qualquer lugar da interface
+    }
+
+    private void openFile(Path f) {
+        try {
+            Desktop.getDesktop().open(f.toFile());
+        } catch (Exception e) {
+            openPath(dirs.logs()); // sem programa para .log (ou o arquivo ainda não existe): abre a pasta
+        }
+    }
+
+    private static volatile long lastUnexpected;
+
+    /** Erro que ninguém tratou: registra e avisa, em vez de o clique simplesmente não fazer nada. */
+    private void catchUnexpected() {
+        Thread.setDefaultUncaughtExceptionHandler((th, e) -> {
+            logError("Inesperado em " + th.getName(), e);
+            long now = System.currentTimeMillis();
+            if (shuttingDown || now - lastUnexpected < 30_000) return; // um erro repetido não vira chuva de janelas
+            lastUnexpected = now;
+            Platform.runLater(() -> problem(t("common.error.title"), peppa.core.Friendly.text(e), errorLog(), null));
+        });
+    }
+
     interface Job {
         void run() throws Exception;
     }
@@ -1707,7 +1887,7 @@ public final class PeppaApp extends Application {
 
     void style(Dialog<?> d) {
         if (d.getOwner() == null) d.initOwner(stage);
-        d.getDialogPane().getStylesheets().add(css());
+        d.getDialogPane().getStylesheets().addAll(css());
     }
 
     void alert(String title, String msg) {

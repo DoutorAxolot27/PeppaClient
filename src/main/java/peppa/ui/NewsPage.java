@@ -99,7 +99,7 @@ final class NewsPage implements Page {
             get.getStyleClass().add("btn-fill");
             get.setOnAction(e -> app.browse(rel.get(0).url()));
             Label nw = new Label(t("news.newVersion"));
-            nw.setStyle("-fx-text-fill: #35e07a; -fx-font-weight: bold;");
+            nw.setStyle("-fx-text-fill: -green; -fx-font-weight: bold;");
             HBox row = new HBox(12, cur, nw, get);
             row.setAlignment(Pos.CENTER_LEFT);
             peppaBox.getChildren().add(row);

@@ -201,11 +201,17 @@ final class SettingsPage implements Page {
         HBox dimRow = new HBox(10, dim, dimValue);
         dimRow.setAlignment(Pos.CENTER_LEFT);
         GridPane ga = grid();
-        ga.addRow(0, label(t("settings.size")), size);
+        javafx.scene.control.ComboBox<String> theme = new javafx.scene.control.ComboBox<>();
+        String[] themes = {"dark", "light", "system"};
+        for (String v : themes) theme.getItems().add(t("settings.theme." + v));
+        theme.getSelectionModel().select(Math.max(0, java.util.List.of(themes).indexOf(app.cfg.theme == null ? "dark" : app.cfg.theme)));
+        theme.setOnAction(e -> app.setTheme(themes[Math.max(0, theme.getSelectionModel().getSelectedIndex())]));
+        ga.addRow(0, label(t("settings.theme")), theme);
+        ga.addRow(1, label(t("settings.size")), size);
         Button bgAdjust = new Button(t("settings.bg.adjust"));
         bgAdjust.setOnAction(e -> app.adjustBackground());
-        ga.addRow(1, label(t("settings.bg")), new HBox(8, bgPick, bgAdjust, bgRemove));
-        ga.addRow(2, label(t("settings.bg.dim")), dimRow);
+        ga.addRow(2, label(t("settings.bg")), new HBox(8, bgPick, bgAdjust, bgRemove));
+        ga.addRow(3, label(t("settings.bg.dim")), dimRow);
         javafx.scene.control.CheckBox effects = new javafx.scene.control.CheckBox(t("settings.effects"));
         effects.setSelected(app.cfg.effects());
         effects.setOnAction(e -> app.setEffects(effects.isSelected()));
@@ -232,7 +238,7 @@ final class SettingsPage implements Page {
             try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.walk(dir.toPath(), 3)) {
                 importOptiFine(s.filter(f -> f.getFileName().toString().toLowerCase().endsWith(".jar")).toList());
             } catch (Exception ex) {
-                app.alert("OptiFine", t("common.error", ex.getMessage()));
+                app.alert("OptiFine", peppa.core.Friendly.text(ex));
             }
         });
         Button ofOpen = new Button(t("common.openFolder"));
@@ -249,7 +255,7 @@ final class SettingsPage implements Page {
         VBox ofCard = card("OptiFine", ofList, new HBox(8, ofFiles, ofFolder, ofOpen), ofHint);
 
         // --- launcher
-        Label data = new Label(app.dirs().root.toString());
+        Label data = new Label(peppa.core.Privacy.path(app.dirs().root));
         data.getStyleClass().add("muted");
         Button openData = new Button(t("common.open"));
         openData.setOnAction(e -> app.openPath(app.dirs().root));
@@ -354,7 +360,7 @@ final class SettingsPage implements Page {
         Profile p = app.currentProfile();
         profileBox.getSelectionModel().select(p);
         if (p != null) {
-            gameDir.setText(p.gameDir(app.dirs()).toString());
+            gameDir.setText(peppa.core.Privacy.path(p.gameDir(app.dirs())));
             memory.getValueFactory().setValue(p.maxMemoryMb);
             fillJava(p);
             boolean can = peppa.core.PeppaModInstaller.supports(p);

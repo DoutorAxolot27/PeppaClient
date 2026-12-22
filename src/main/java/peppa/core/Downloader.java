@@ -141,6 +141,7 @@ public final class Downloader {
         int n = pending.size();
         AtomicInteger done = new AtomicInteger();
         List<String> errors = Collections.synchronizedList(new ArrayList<>());
+        var firstError = new java.util.concurrent.atomic.AtomicReference<Exception>();
         ExecutorService ex = Executors.newFixedThreadPool(Math.min(12, n));
         progress.update(stage + " (0/" + n + ")", 0);
         for (Task t : pending) {
@@ -149,7 +150,10 @@ public final class Downloader {
                     download(t);
                 } catch (Exception e) {
                     if (t.optional()) progress.log("[aviso] opcional não baixado: " + t.url() + " — " + e.getMessage());
-                    else errors.add(t.url() + " — " + e.getMessage());
+                    else {
+                        firstError.compareAndSet(null, e);
+                        errors.add(t.url() + " — " + e.getMessage());
+                    }
                 }
                 int d = done.incrementAndGet();
                 progress.update(stage + " (" + d + "/" + n + ")", d / (double) n);
@@ -166,7 +170,7 @@ public final class Downloader {
         if (!errors.isEmpty()) {
             StringBuilder sb = new StringBuilder(errors.size() + " download(s) falharam:");
             errors.stream().limit(10).forEach(e -> sb.append("\n  ").append(e));
-            throw new IOException(sb.toString());
+            throw new IOException(sb.toString(), firstError.get());
         }
     }
 

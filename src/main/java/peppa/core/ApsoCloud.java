@@ -36,7 +36,9 @@ public final class ApsoCloud {
         public String userId;
         public String email;
         public String username;
+        @com.google.gson.annotations.JsonAdapter(Secrets.Field.class)
         public String accessToken;
+        @com.google.gson.annotations.JsonAdapter(Secrets.Field.class)
         public String refreshToken;
         public long expiresAt;
 

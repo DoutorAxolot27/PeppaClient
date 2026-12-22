@@ -54,7 +54,9 @@ public final class GameLauncher {
                 || line.contains("Incompatible mods found") || line.contains("Mod resolution failed");
     }
 
-    public record Launched(Process process, Path log, JavaFinder.JavaInstall java, List<String> command) {}
+    /** outputDone termina quando a última linha do jogo foi lida (um pouco depois de o processo fechar). */
+    public record Launched(Process process, Path log, JavaFinder.JavaInstall java, List<String> command,
+                           java.util.concurrent.CompletableFuture<Void> outputDone) {}
 
     private final Dirs dirs;
     private final GameInstaller installer;
@@ -68,7 +70,7 @@ public final class GameLauncher {
     public JavaFinder.JavaInstall chooseJava(Profile p, int required, Progress pr) throws IOException {
         if (p.javaPath != null && !p.javaPath.isBlank()) {
             Path exe = Path.of(p.javaPath);
-            if (!Files.isRegularFile(exe)) throw new IOException("Java do perfil não existe: " + exe);
+            if (!Files.isRegularFile(exe)) throw new IOException(I18n.t("err.java") + " (" + exe + ")");
             JavaFinder.JavaInstall j = JavaFinder.inspect(exe)
                     .orElse(new JavaFinder.JavaInstall(exe, -1, "desconhecida", true));
             if (j.major() != required && !(required >= 16 && j.major() > required)) {
@@ -199,8 +201,7 @@ public final class GameLauncher {
         Process proc = new ProcessBuilder(cmd).directory(gameDir.toFile()).redirectErrorStream(true).start();
         // jogo fechou: a lista de servidores (se mudou) passa a valer para todas as versões
         proc.onExit().thenRun(() -> SharedData.finish(p, gameDir, dirs, startedAt));
-        pump(proc, log, gameOutput);
-        return new Launched(proc, log, java, cmd);
+        return new Launched(proc, log, java, cmd, pump(proc, log, gameOutput));
     }
 
     private Path openLog(Profile p, Account a, String versionId, JavaFinder.JavaInstall java, int required,
@@ -223,14 +224,15 @@ public final class GameLauncher {
         boolean hideNext = false;
         for (String c : cmd) {
             sb.append("  ").append(hideNext ? "********" : c).append('\n');
-            hideNext = "--accessToken".equals(c) || "--session".equals(c);
+            hideNext = Set.of("--accessToken", "--session", "--uuid", "--xuid").contains(c);
         }
         sb.append("=== Saída do jogo ===\n");
-        Files.writeString(log, sb.toString(), StandardCharsets.UTF_8);
+        Files.writeString(log, Privacy.clean(sb.toString()), StandardCharsets.UTF_8);
         return log;
     }
 
-    private static void pump(Process proc, Path log, Consumer<String> out) {
+    private static java.util.concurrent.CompletableFuture<Void> pump(Process proc, Path log, Consumer<String> out) {
+        var done = new java.util.concurrent.CompletableFuture<Void>();
         Thread t = new Thread(() -> {
             try (InputStream in = proc.getInputStream();
                  BufferedReader r = new BufferedReader(new InputStreamReader(in, Charset.defaultCharset()));
@@ -238,6 +240,7 @@ public final class GameLauncher {
                          java.nio.file.StandardOpenOption.APPEND)) {
                 String line;
                 while ((line = r.readLine()) != null) {
+                    line = Privacy.clean(line); // a 1.8.9 escreve a sessão da conta no log
                     w.write(line);
                     w.newLine();
                     w.flush();
@@ -247,10 +250,13 @@ public final class GameLauncher {
                 w.write("=== Jogo encerrado, código de saída " + code + " ===");
                 w.newLine();
             } catch (IOException | InterruptedException ignored) {
+            } finally {
+                done.complete(null);
             }
         }, "peppa-game-output");
         t.setDaemon(true);
         t.start();
+        return done;
     }
 
     private static List<String> expand(JsonArray arr, Map<String, String> vars) {

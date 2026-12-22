@@ -112,7 +112,7 @@ final class NewProfileDialog extends Dialog<NewProfileDialog.Result> {
                 msg = t("dialog.recommended", l, v);
             } catch (Exception e) {
                 found = "";
-                msg = e.getMessage();
+                msg = peppa.core.Friendly.text(e);
             }
             String f = found;
             String m = msg;

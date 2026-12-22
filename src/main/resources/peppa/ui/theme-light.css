@@ -1,0 +1,54 @@
+/*
+ * Tema claro do Peppa Client: as mesmas cores da marca (vermelho, roxo, azul) sobre um lilás bem claro.
+ * Entra por cima do theme.css; aqui só fica o que muda.
+ */
+.root {
+    -bg: #f6f0fa;
+    -bg-deep: #fdfaff;
+    -card: rgba(255, 255, 255, 0.82);
+    -card-solid: #ffffff;
+    -card2: #ece0f5;
+    -line: rgba(60, 25, 75, 0.14);
+    -line-strong: #c3aad3;
+    -purple-hi: #6a35e8;
+    -sky: #1f66c9;
+    -green: #13803f;
+    -text: #2a1730;
+    -muted: #6b5479;
+    -error: #c4103f;
+    -warn: #995300;
+    -red-text: #c9164a;
+}
+.nav.red, .page-title.red { -fx-text-fill: #c9164a; }
+.nav.purple, .page-title.purple { -fx-text-fill: #6330d8; }
+.nav.blue, .page-title.blue { -fx-text-fill: #323ddb; }
+.mode-switch, .footer, .button.account-chip { -fx-background-color: rgba(60, 25, 75, 0.07); }
+.mode-chip:hover, .list-cell:filled:hover { -fx-background-color: rgba(60, 25, 75, 0.06); }
+.mode-chip.active .label { -fx-text-fill: -text; }
+.button.update-pill { -fx-text-fill: white; }
+/* o nome em cima do personagem continua numa placa escura, como no jogo */
+.nametag-type { -fx-text-fill: #d9c9ea; }
+.nametag { -fx-background-color: rgba(42, 23, 48, 0.78); }
+.nametag:hover { -fx-background-color: rgba(42, 23, 48, 0.92); }
+.row-card { -fx-background-color: rgba(60, 25, 75, 0.045); }
+.row-card:hover { -fx-background-color: rgba(60, 25, 75, 0.09); }
+.row-card.picked { -fx-background-color: rgba(127, 71, 255, 0.16); }
+.button { -fx-background-color: rgba(255, 255, 255, 0.7); }
+.button.back-btn { -fx-background-color: rgba(255, 255, 255, 0.7); -fx-border-color: -line-strong; }
+.text-field, .password-field, .combo-box, .spinner, .choice-box, .check-box .box { -fx-background-color: white; }
+.spinner .text-field { -fx-background-color: transparent; }
+.check-box:selected .box { -fx-background-color: -purple; }
+.combo-box-popup .list-view .list-cell:hover, .combo-box-popup .list-view .list-cell:selected { -fx-text-fill: white; }
+.context-menu .menu-item:focused .label { -fx-text-fill: white; }
+.scroll-bar .thumb { -fx-background-color: rgba(60, 25, 75, 0.28); }
+.progress-bar > .track { -fx-background-color: rgba(60, 25, 75, 0.12); }
+.text-area { -fx-text-fill: #3a2444; }
+.kind-tab, .icon-tile { -fx-background-color: rgba(60, 25, 75, 0.05); }
+.kind-tab:selected { -fx-background-color: -purple; }
+.welcome-overlay { -fx-background-color: rgba(246, 240, 250, 0.94); }
+.dot-on { -fx-effect: null; }
+
+/* depois da regra geral de .button (mesmo peso no CSS): os botões de fundo próprio e os estados voltam a valer */
+.button:hover { -fx-background-color: rgba(127, 71, 255, 0.16); }
+.button.red:hover { -fx-background-color: rgba(255, 22, 84, 0.14); }
+.button.blue:hover { -fx-background-color: rgba(58, 70, 255, 0.14); }

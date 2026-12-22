@@ -225,7 +225,7 @@ final class IconPicker {
                 Files.copy(f.toPath(), target, StandardCopyOption.REPLACE_EXISTING);
                 added.add(target.toString());
             } catch (Exception e) {
-                app.alert(t("icons.add"), t("common.error", e.getMessage()));
+                app.alert(t("icons.add"), peppa.core.Friendly.text(e));
             }
         }
         if (!added.isEmpty()) selected = added.get(added.size() - 1);
@@ -240,7 +240,7 @@ final class IconPicker {
         try {
             if (f.toAbsolutePath().normalize().startsWith(folder().toAbsolutePath().normalize())) Files.deleteIfExists(f);
         } catch (Exception e) {
-            app.alert(t("icons.remove"), t("common.error", e.getMessage()));
+            app.alert(t("icons.remove"), peppa.core.Friendly.text(e));
             return;
         }
         for (Profile p : app.cfg.profiles) if (selected.equals(p.icon)) p.icon = null;

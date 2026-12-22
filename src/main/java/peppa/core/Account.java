@@ -8,8 +8,10 @@ public final class Account {
     public String username;
     public String uuid;
     public String type = "offline";
-    // Campos do login Microsoft ("msa"). Ficam no config.json da pasta de dados do usuário.
+    // Campos do login Microsoft ("msa"). Ficam cifrados no config.json (ver Secrets).
+    @com.google.gson.annotations.JsonAdapter(Secrets.Field.class)
     public String refreshToken;
+    @com.google.gson.annotations.JsonAdapter(Secrets.Field.class)
     public String accessToken;
     public long accessExpiresAt;
     public String xuid;

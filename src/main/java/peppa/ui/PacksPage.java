@@ -35,6 +35,7 @@ final class PacksPage implements Page {
     private final Button createBtn = new Button(t("pack.create"));
     private final javafx.scene.control.ToggleGroup filterGroup = new javafx.scene.control.ToggleGroup();
     private final HBox filters = new HBox(6);
+    private final javafx.scene.layout.FlowPane formats = new javafx.scene.layout.FlowPane();
 
     PacksPage(PeppaApp app) {
         this.app = app;
@@ -45,11 +46,10 @@ final class PacksPage implements Page {
         hint.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         hint.getStyleClass().add("muted");
 
-        HBox formats = new HBox(20);
+        formats.setHgap(8);
+        formats.setVgap(8);
         for (ModpackImporter.Source s : ModpackImporter.Source.values()) {
-            Label l = new Label(s.label, app.iconView(s.id, 24));
-            l.setGraphicTextGap(8);
-            formats.getChildren().add(l);
+            formats.getChildren().add(app.sourceButton(s, 22));
         }
 
         importBtn.getStyleClass().addAll("btn-fill", "blue");
@@ -112,6 +112,7 @@ final class PacksPage implements Page {
                     default -> true;
                 }).toList());
         importBtn.setDisable(app.busy());
+        formats.setDisable(app.busy());
     }
 
     private final class PackCell extends ListCell<Profile> {
