@@ -43,7 +43,7 @@ Both modes share the same `config.json`, accounts and installations. Each mode r
 - **Faster wardrobe** with 100+ skins: thumbnails load in the background and cards are reused.
 - **OptiFine on every version:** an OptiFine switch under the version on the home screen (vanilla in any version, plus Forge 1.8.9/1.12.2). The launcher downloads the right file from the official site by itself, once per version. OptiFine is not bundled, because its license does not allow redistribution.
 - **Same servers, textures and OptiFine settings in every version** (modpacks keep their own).
-- **Theme follows what you open:** Friends and Skins are Peppa (red), Modpacks, Settings, modpacks and modded versions are George (blue), and NewZ shows a half-and-half pig. Website link in the footer and in Settings ([apso.emgngroup.com](https://apso.emgngroup.com)).
+- **Theme follows what you open:** Friends and Skins are Peppa (red), Modpacks, Settings, modpacks and modded versions are George (blue), and NewZ shows a half-and-half pig. Website link in the footer and in Settings ([emgngroup.com/apso](https://emgngroup.com/apso/)).
 - **Welcome screen on first launch:** type your APSO profile e-mail and password right there (with "forgot my password" and "create profile"), or continue as a guest and pick your nick, or just close it to look around (everything that does not need a profile still works).
 - **Title bar in the launcher color** (dark purple) on Windows 11 instead of the white strip; on Windows 10 it turns dark.
 - **Cleaner look:** flat Play button, no glow on the tabs, and thin solid lines in the mode color. The animated background (rising pixels and glow) is off by default; turn it on in Settings → Appearance.
@@ -75,7 +75,7 @@ To build the folder with the `.bat` launcher:
 
 In the [Releases](https://github.com/DoutorAxolot27/PeppaClient/releases), download **`PeppaClient_<version>_x64-setup.exe`** and open it. It installs for your user only (no administrator), in `%LOCALAPPDATA%\PeppaClient`, adds Peppa Client to the Start menu (desktop shortcut is optional) and to **Settings → Apps**, where you can uninstall it.
 
-- **Updating:** run the new version's setup over the old one.
+- **Updating:** click **Update to v…** at the top of the launcher; it downloads, installs and opens again by itself. Or run the new version's setup over the old one. (With the `.zip`, the button opens the download page.)
 - **Your data** (accounts, skins, modpacks, worlds) lives in `%APPDATA%\.peppaclient`, outside the app folder. Updating, reinstalling or uninstalling never deletes it.
 - Prefer no installer? The Releases also have **`PeppaClient-<version>-windows.zip`**: unzip it and open `PeppaClient\PeppaClient.exe`.
 
@@ -220,7 +220,7 @@ Os dois modos usam o mesmo `config.json`, as mesmas contas e as mesmas instalaç
 - **Guarda-roupa mais rápido** com 100+ skins: miniaturas carregam em segundo plano e os cards são reaproveitados.
 - **OptiFine em todas as versões:** botão OptiFine embaixo da versão, na tela inicial (vanilla em qualquer versão, e Forge 1.8.9/1.12.2). O launcher baixa sozinho o arquivo certo do site oficial, uma vez por versão. O OptiFine não vem dentro do launcher porque a licença dele não permite redistribuir.
 - **Mesmos servidores, texturas e configurações do OptiFine em todas as versões** (modpacks ficam com os deles).
-- **O tema acompanha o que você abre:** Amigos e Skins são da Peppa (vermelho); Modpacks, Configurações, modpacks e versões com mods são do George (azul); e o NewZ mostra o porco meio a meio. Link do site no rodapé e nas Configurações ([apso.emgngroup.com](https://apso.emgngroup.com)).
+- **O tema acompanha o que você abre:** Amigos e Skins são da Peppa (vermelho); Modpacks, Configurações, modpacks e versões com mods são do George (azul); e o NewZ mostra o porco meio a meio. Link do site no rodapé e nas Configurações ([emgngroup.com/apso](https://emgngroup.com/apso/)).
 - **Boas-vindas na primeira vez:** e-mail e senha do Perfil APSO ali mesmo (com "esqueci minha senha" e "criar perfil"), ou continuar como convidado e escolher o nick, ou só fechar para dar uma olhada (tudo o que não precisa de perfil continua funcionando).
 - **Barra de título na cor do launcher** (roxo-escuro) no Windows 11, em vez da faixa branca; no Windows 10 ela fica escura.
 - **Visual mais limpo:** botão Jogar liso, abas sem brilho e linhas finas na cor do modo. O fundo animado (pixels subindo e brilho) vem desligado; liga em Configurações → Aparência.
@@ -252,7 +252,7 @@ Para gerar a pasta com o executável `.bat`:
 
 Nas [Releases](https://github.com/DoutorAxolot27/PeppaClient/releases), baixe o **`PeppaClient_<versão>_x64-setup.exe`** e abra. Ele instala só para o seu usuário (sem pedir administrador), em `%LOCALAPPDATA%\PeppaClient`, coloca o Peppa Client no Menu Iniciar (atalho na área de trabalho é opcional) e em **Configurações → Aplicativos**, onde dá para desinstalar.
 
-- **Atualizar:** rode o setup da versão nova por cima da antiga.
+- **Atualizar:** clique em **Atualizar para v…** no topo do launcher; ele baixa, instala e abre de novo sozinho. Ou rode o setup da versão nova por cima da antiga. (No `.zip`, o botão abre a página de download.)
 - **Seus dados** (contas, skins, modpacks, mundos) ficam em `%APPDATA%\.peppaclient`, fora da pasta do app. Atualizar, reinstalar ou desinstalar nunca apaga nada.
 - Prefere sem instalador? As Releases também têm o **`PeppaClient-<versão>-windows.zip`**: descompacte e abra `PeppaClient\PeppaClient.exe`.
 

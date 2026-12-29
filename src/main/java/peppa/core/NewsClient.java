@@ -15,7 +15,8 @@ public final class NewsClient {
 
     public record News(String title, String text, String date, String imageUrl, String link, String tag) {}
 
-    public record Release(String tag, String name, String date, String body, String url) {}
+    public record Release(String tag, String name, String date, String body, String url,
+                          Updater.Setup setup) {}
 
     private final Downloader downloader;
 
@@ -54,10 +55,25 @@ public final class NewsClient {
             String date = Json.str(r, "published_at");
             out.add(new Release(Json.str(r, "tag_name"), Json.str(r, "name"),
                     date == null ? "" : date.substring(0, Math.min(10, date.length())),
-                    Json.str(r, "body"), Json.str(r, "html_url")));
+                    Json.str(r, "body"), Json.str(r, "html_url"), setup(r)));
         }
         // O GitHub ordena pela data de criação; a mais nova por número vem primeiro.
         out.sort((a, b) -> AppInfo.isNewer(a.tag(), b.tag()) ? -1 : AppInfo.isNewer(b.tag(), a.tag()) ? 1 : 0);
         return out;
+    }
+
+    /** O instalador da Release, se tiver um que dê para conferir. */
+    static Updater.Setup setup(JsonObject release) {
+        JsonArray assets = Json.arr(release, "assets");
+        if (assets == null) return null;
+        for (JsonElement el : assets) {
+            JsonObject a = el.getAsJsonObject();
+            String digest = Json.str(a, "digest");
+            Updater.Setup s = new Updater.Setup(Json.str(a, "name"), Json.str(a, "browser_download_url"),
+                    a.has("size") ? a.get("size").getAsLong() : 0,
+                    digest != null && digest.startsWith("sha256:") ? digest.substring(7) : null);
+            if (s.trusted()) return s;
+        }
+        return null;
     }
 }

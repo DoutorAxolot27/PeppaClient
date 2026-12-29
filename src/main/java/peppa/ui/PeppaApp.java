@@ -535,11 +535,14 @@ public final class PeppaApp extends Application {
         modeAndAccount.setAlignment(Pos.CENTER_RIGHT);
         modeAndAccount.setFillWidth(true);
         modeAndAccount.setMaxWidth(Region.USE_PREF_SIZE);
-        HBox right = new HBox(12, updatePill, modeAndAccount);
+        HBox right = new HBox(modeAndAccount);
         right.setAlignment(Pos.CENTER_RIGHT);
         right.setMinWidth(Region.USE_PREF_SIZE);
 
-        BorderPane h = new BorderPane(navRow, null, right, null, brand);
+        // o aviso de versão nova fica embaixo do nome: ao lado do menu ele cortava os botões
+        VBox left = new VBox(5, brand, updatePill);
+        left.setAlignment(Pos.CENTER_LEFT);
+        BorderPane h = new BorderPane(navRow, null, right, null, left);
         h.getStyleClass().add("header");
         return h;
     }
@@ -1574,19 +1577,60 @@ public final class PeppaApp extends Application {
     private void checkUpdate() {
         background("peppa-update", () -> {
             try {
+                peppa.core.Updater.clean(dirs);
                 var rel = news.releases();
                 if (rel.isEmpty()) return;
                 NewsClient.Release latest = rel.get(0);
                 if (AppInfo.isNewer(latest.tag(), AppInfo.VERSION)) {
+                    // Quem usou o instalador atualiza por aqui; no .zip, abre a página da versão.
+                    Path installed = latest.setup() == null ? null : peppa.core.Updater.installDir();
                     ui(() -> {
-                        updatePill.setText(t("update.available", latest.tag()) + " ↗");
-                        updatePill.setOnAction(e -> browse(latest.url()));
+                        updatePill.setText(installed != null ? "⬇ " + t("update.now", latest.tag())
+                                : t("update.available", latest.tag()) + " ↗");
+                        updatePill.setOnAction(e -> {
+                            if (installed != null) updateNow(latest, installed);
+                            else browse(latest.url());
+                        });
                         updatePill.setVisible(true);
                         updatePill.setManaged(true);
                     });
                 }
             } catch (Exception ignored) {
                 // sem internet: segue sem avisar
+            }
+        });
+    }
+
+    /** Baixa o instalador novo, confere, abre e fecha o launcher; o instalador abre a versão nova no fim. */
+    private void updateNow(NewsClient.Release r, Path installed) {
+        if (busy) return;
+        if (gameRunning()) {
+            alert(t("update.gameOpen.title"), t("update.gameOpen.text"));
+            return;
+        }
+        if (!confirm(t("update.confirm.title", r.tag()), t("update.confirm.text"))) return;
+        setBusy(true);
+        updatePill.setDisable(true);
+        Progress pr = progress();
+        background("peppa-update-install", () -> {
+            try {
+                Path setup = peppa.core.Updater.download(new peppa.core.Downloader(), dirs, r.setup(), t("update.downloading", r.tag()), pr);
+                peppa.core.Updater.launch(setup, installed, dirs);
+                ui(() -> {
+                    status(t("update.installing"));
+                    save();
+                    shutdown();
+                });
+            } catch (Throwable e) {
+                logError("Atualizar o launcher", e);
+                ui(() -> {
+                    String why = peppa.core.Friendly.text(e);
+                    progressDone();
+                    setBusy(false);
+                    updatePill.setDisable(false);
+                    status(why);
+                    problem(t("update.failed"), why, errorLog(), () -> updateNow(r, installed));
+                });
             }
         });
     }

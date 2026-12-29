@@ -19,7 +19,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=APSO Studio
-AppPublisherURL=https://apso.emgngroup.com
+AppPublisherURL=https://emgngroup.com/apso/
 AppSupportURL=https://github.com/DoutorAxolot27/PeppaClient
 AppUpdatesURL=https://github.com/DoutorAxolot27/PeppaClient/releases
 VersionInfoVersion={#AppVersion}
@@ -68,8 +68,26 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Botão Atualizar do launcher (/RELAUNCH=1): instala sem perguntas e abre a versão nova na mesma pasta de dados.
+Filename: "{app}\{#AppExe}"; Parameters: "{code:RelaunchArgs}"; Flags: nowait; Check: IsLauncherUpdate
 
 [Code]
+function IsLauncherUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+function RelaunchArgs(Param: String): String;
+var
+  Home: String;
+begin
+  Home := ExpandConstant('{param:PEPPAHOME|}');
+  if Home = '' then
+    Result := ''
+  else
+    Result := '--home "' + Home + '"';
+end;
+
 { Fecha o Peppa Client instalado nesta pasta (só ele: nada de navegador nem outro programa).
   Primeiro pede para fechar normalmente (salva tudo e avisa "offline"); se não fechar em alguns segundos, força.
   O jogo aberto não é afetado: ele roda em outro programa (java), fora desta pasta. }
